@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {originalHardwareMedia,originalProjectMedia} from '../src/data/original-media.ts';
 import {projects} from '../src/data/projects.ts';
 import {products} from '../src/data/products.ts';
 const out=path.resolve('dist');
@@ -232,6 +234,23 @@ for(const f of sitemaps){
  if(xml.includes('/blog/')){expect(xml.includes('/blog/robotics-engineer-six-month-roadmap/'),'Blog sitemap missing first post');break;}
 }
 expect(fs.existsSync(path.join(out,'_headers')),'Cloudflare security headers file not present');
+// Originals must use the reviewed source-matched assets, not schematic placeholders.
+const reviewedAssets={"/product-media/freenove-fnk0104n.jpg":"26ec680efaf51db5f6af6b44d92ce51f76fc9a81300bce7a079b8c5d01828e00","/product-media/waveshare-esp32-s3-amoled-206.jpg":"c6ab38e6a8da201500a9b2dc71941e666ff00911f6210a03aa1c7792fdfee384","/product-media/lenovo-thinksmart-view-kit.jpg":"7e305a14dbad80566f6ffc2445fb9f62975d250abf529483cfc976794c38b8a2","/demo/zuzu/learning.png":"ecd45189fae5c3a3888da3255e951db9b35edccb07ef8749fca69ac19c05eae7"};
+for(const [url,sha] of Object.entries(reviewedAssets)){
+ const f=path.join(out,url.slice(1));
+ expect(fs.existsSync(f),'Missing reviewed original media '+url);
+ if(fs.existsSync(f))expect(createHash('sha256').update(fs.readFileSync(f)).digest('hex')===sha,'Original media changed without provenance re-review '+url);
+}
+for(const [slug,media] of Object.entries(originalHardwareMedia)){
+ const html=fs.readFileSync(path.join(out,'shop',slug,'index.html'),'utf8');
+ expect(html.includes(media.caption),'Missing exact hardware image qualification '+slug);
+ expect(html.includes(media.credit),'Missing original hardware image credit '+slug);
+ expect(!html.includes('MAKHEX schematic illustration'),'Schematic substituted for original hardware '+slug);
+}
+for(const [slug,media] of Object.entries(originalProjectMedia)){
+ const html=fs.readFileSync(path.join(out,'projects',slug,'index.html'),'utf8');
+ expect(html.includes(media.image)&&html.includes(media.caption),'Missing project media or provenance '+slug);
+}
 console.log('MAKHEX QA: '+pages.length+' HTML pages, '+links+' internal links, '+candidates.length+' gated catalog pages, '+mapped+' native maker discussions, '+projects.length+' BOM CSV files');
 if(failures.length){console.error(failures.join('\n'));process.exit(1)}
 console.log('PASS: generated routes, links, metadata and checkout truth gate');
