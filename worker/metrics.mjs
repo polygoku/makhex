@@ -4,7 +4,7 @@ const PROJECTS=new Set([
  'touch-weather-station','voice-command-node','tiny-ble-presence','plant-health-monitor',
  'camera-event-trigger','epaper-desk-calendar','indoor-voc-explorer','rgb-matrix-clock',
  'espnow-remote','smart-desk-button','mosaico-learning-assistant',
- 'microduck-robot','atomdog-quadruped-robot','mixed'
+ 'microduck-robot','atomdog-quadruped-robot',"freenove-ai-voice-companion","waveshare-ai-watch","zuzu-family-companion",'mixed'
 ]);
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{
  'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'

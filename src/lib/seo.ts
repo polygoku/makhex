@@ -65,7 +65,8 @@ export function projectSeo(project: Project) {
     title: project.title + ' Project & Parts List | MAKHEX',
     description: project.summary
   };
-  const image = buildReferences[project.slug]?.image ??
+  const originalImages:Record<string,string>={"freenove-ai-voice-companion":"/product-media/freenove-fnk0104n.jpg","waveshare-ai-watch":"/product-media/waveshare-esp32-s3-amoled-206.jpg","zuzu-family-companion":"/product-media/lenovo-thinksmart-view-kit.jpg"};
+  const image = originalImages[project.slug] ?? buildReferences[project.slug]?.image ??
     (project.slug === 'atomdog-quadruped-robot' ? '/demo/atomdog/hero.jpg' :
     project.slug === 'microduck-robot' ? '/demo/microduck/microduck-hero.jpg' :
     project.slug === 'mosaico-learning-assistant' ? '/demo/build11-english-lifestyle-wide.jpg' : '/og.png');

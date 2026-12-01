@@ -278,6 +278,27 @@ export const checkoutCatalog={
       "variants": [],
       "plannedRetailCents": [],
       "sellerCheckoutVerified": false
+    },
+    "freenove-fnk0104n": {
+      "title": "Freenove FNK0104N 3.5-inch IPS Touch Kit",
+      "shopEligible": true,
+      "variants": [],
+      "plannedRetailCents": [],
+      "sellerCheckoutVerified": false
+    },
+    "waveshare-esp32-s3-amoled-206": {
+      "title": "Waveshare ESP32-S3-Touch-AMOLED-2.06 Watch Board",
+      "shopEligible": true,
+      "variants": [],
+      "plannedRetailCents": [],
+      "sellerCheckoutVerified": false
+    },
+    "lenovo-thinksmart-view-kit": {
+      "title": "Lenovo ThinkSmart View CD-18781Y + Original Adapter",
+      "shopEligible": true,
+      "variants": [],
+      "plannedRetailCents": [],
+      "sellerCheckoutVerified": false
     }
   },
   "researchSubcomponents": {
@@ -387,6 +408,16 @@ export const checkoutCatalog={
       "feetech-fs90mg",
       "usb-a-c-data-cable-1m",
       "pla-filament-175-1kg"
+    ],
+    "freenove-ai-voice-companion": [
+      "freenove-fnk0104n"
+    ],
+    "waveshare-ai-watch": [
+      "waveshare-esp32-s3-amoled-206",
+      "usb-a-c-data-cable-1m"
+    ],
+    "zuzu-family-companion": [
+      "lenovo-thinksmart-view-kit"
     ]
   }
 };

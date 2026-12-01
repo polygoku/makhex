@@ -12,15 +12,15 @@ import {checkoutCatalog} from '../worker/checkout-catalog.mjs';
 const dist='dist';
 const prices={'feetech-hd1910':34.33,'imx219-160-camera':10.50,'vl53l5cx-v2':24,'npf550-power-kit':34.45,
  'bearing-6700':3.57,'bearing-et2216':6,'bearing-623zz':4.50,'microduck-speaker-3525':6.70};
-assert.equal(products.length,35);
-assert.equal(projects.length,13);
+assert.equal(products.length,38);
+assert.equal(projects.length,16);
 assert.equal(MAKHEX_ALIEXPRESS_MARKUP,1.2,'Previous AliExpress retail price formula must be retained only internally');
 assert.equal(Object.keys(microduckPricePlans).length,8);
 assert.equal(Object.keys(catalogStaging).length,16,'Historical Squarespace snapshot retained for reconciliation');
 assert(!products.some(p=>p.slug==='microduck-printed-parts'),'STL print file must never become a saleable physical SKU');
 assert(!projects.some(p=>p.materials.some(m=>m.slug==='microduck-printed-parts')));
-assert.equal(Object.keys(checkoutCatalog.parts).length,35);
-assert.equal(Object.keys(checkoutCatalog.projectParts).length,13);
+assert.equal(Object.keys(checkoutCatalog.parts).length,38);
+assert.equal(Object.keys(checkoutCatalog.projectParts).length,16);
 assert.equal(Object.keys(checkoutCatalog.researchSubcomponents).length,4);
 assert(Object.values(checkoutCatalog.researchSubcomponents).every(p=>p.shopEligible&&p.variants.length===0&&p.plannedRetailCents.length===0&&!p.sellerCheckoutVerified),'Mosaico virtual research items must be unpriced request-only');
 for(const p of products){
@@ -58,14 +58,14 @@ assert.equal(source.checkoutRequestAvailable,true);
 assert.equal(source.paymentCaptureEnabled,false);
 assert.equal(source.exceptionApprovalRequired,true);
 assert.equal(source.externalCheckoutMode,'LAST_RESORT_ONLY');
-assert.equal(source.components.length,35);
-assert.equal(source.projects.length,13);
+assert.equal(source.components.length,38);
+assert.equal(source.projects.length,16);
 assert.equal(source.researchSubcomponents.length,4);
 assert(source.researchSubcomponents.every(p=>p.priceStatus==='MAKHEX_QUOTE_REQUIRED'));
 assert.equal(source.components.filter(p=>p.priceStatus==='MAKHEX_PRICE_REVIEW').length,8);
-assert.equal(source.components.filter(p=>p.priceStatus==='MAKHEX_QUOTE_REQUIRED').length,27);
+assert.equal(source.components.filter(p=>p.priceStatus==='MAKHEX_QUOTE_REQUIRED').length,30);
 assert(source.components.every(p=>p.directSupplierLink===null&&p.fulfillmentMode==='MAKHEX_OWNER_REVIEW'&&p.availability==='QUALIFICATION_PENDING'));
-assert.equal(source.components.filter(p=>p.variants.length===0).length,27);
+assert.equal(source.components.filter(p=>p.variants.length===0).length,30);
 assert.equal(source.components.flatMap(p=>p.variants).length,8);
 for(const plan of source.projects){
  const origin=projects.find(p=>p.slug===plan.slug);
@@ -102,4 +102,4 @@ for(const item of allPublishedFiles){
  const html=fs.readFileSync(path.join(dist,item),'utf8');
  assert(!confidential.test(html),'Internal pricing details leaked to buyers: '+item);
 }
-console.log('CUSTOMER PRICE/QUALIFICATION PRIVACY PASS: 35 first-party quote-safe components, 4 Mosaico virtual parts, 13 complete BOM requests, zero falsely verified paid SKUs.');
+console.log('CUSTOMER PRICE/QUALIFICATION PRIVACY PASS: 38 first-party quote-safe components, 4 Mosaico virtual parts, 16 complete BOM requests, zero falsely verified paid SKUs.');
