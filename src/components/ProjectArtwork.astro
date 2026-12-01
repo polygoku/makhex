@@ -1,11 +1,12 @@
 ---
 import type {Project} from '../data/projects';
+import {originalProjectMedia} from '../data/original-media';
 interface Props{project:Project}
 const {project}=Astro.props;
 const family=project.category.toLowerCase().replace(/[^a-z]/g,'');
-const originalArt: Record<string,string>={"freenove-ai-voice-companion":"/product-media/freenove-fnk0104n.jpg","waveshare-ai-watch":"/product-media/waveshare-esp32-s3-amoled-206.jpg","zuzu-family-companion":"/product-media/lenovo-thinksmart-view-kit.jpg"};
+const originalArt=originalProjectMedia[project.slug];
 ---
-{originalArt[project.slug] ? <img src={originalArt[project.slug]} alt={'MAKHEX original schematic illustration of '+project.title+'; not a product photo'} width="900" height="900" style="width:100%;height:100%;object-fit:contain;background:#152d28"/> : <div class={'project-art art-'+family} role="img" aria-label={'Illustration for '+project.title+'; concept artwork, not a verified product photo'}>
+{originalArt ? <img src={originalArt.image} alt={originalArt.caption} width="900" height="900" style="width:100%;height:100%;object-fit:contain;background:#f6f6f2"/> : <div class={'project-art art-'+family} role="img" aria-label={'Illustration for '+project.title+'; concept artwork, not a verified product photo'}>
  <div class="project-art-grid" aria-hidden="true"></div>
  {project.category==='Displays' && <div class="art-device" aria-hidden="true"><div class="art-display"><span class="art-status">MAKHEX / ON</span><strong>{project.slug.includes('calendar')?'TUE 21':'24.6°'}</strong><small>{project.slug.includes('calendar')?'Good things ahead':'48% HUMIDITY'}</small></div><span class="art-device-knob"></span><span class="art-device-screw one"></span><span class="art-device-screw two"></span></div>}
  {project.category==='Audio' && <div class="art-speaker" aria-hidden="true"><div class="art-speaker-grille"><span></span><span></span><span></span></div><div class="art-speaker-knob"></div><div class="art-speaker-indicator">♪</div></div>}

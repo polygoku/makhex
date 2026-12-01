@@ -280,21 +280,21 @@ export const checkoutCatalog={
       "sellerCheckoutVerified": false
     },
     "freenove-fnk0104n": {
-      "title": "Freenove FNK0104N 3.5-inch IPS Touch Kit",
+      "title": "Freenove FNK0104N — 3.5-inch ESP32-S3 Touch Display",
       "shopEligible": true,
       "variants": [],
       "plannedRetailCents": [],
       "sellerCheckoutVerified": false
     },
     "waveshare-esp32-s3-amoled-206": {
-      "title": "Waveshare ESP32-S3-Touch-AMOLED-2.06 Watch Board",
+      "title": "Waveshare ESP32-S3-Touch-AMOLED-2.06 — Battery-Included Watch Kit",
       "shopEligible": true,
       "variants": [],
       "plannedRetailCents": [],
       "sellerCheckoutVerified": false
     },
     "lenovo-thinksmart-view-kit": {
-      "title": "Lenovo ThinkSmart View CD-18781Y + Original Adapter",
+      "title": "Lenovo ThinkSmart View CD-18781Y — Used Smart Display",
       "shopEligible": true,
       "variants": [],
       "plannedRetailCents": [],
