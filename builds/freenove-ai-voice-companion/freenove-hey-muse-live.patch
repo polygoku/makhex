@@ -1,0 +1,2321 @@
+diff --git a/esp32/README.md b/esp32/README.md
+index bc3d0ca..338d8c9 100644
+--- a/esp32/README.md
++++ b/esp32/README.md
+@@ -330,6 +330,7 @@ serial logs because its vendor LED ring is not a Muse status indicator.
+ | Elecrow CrowPanel Advance 4.3 V1.3 | UI, touch, BOOT push-to-talk, settings, speaker and mic, images | `tools/muse/board.sh build crowpanel-43` |
+ | M5Stack Core2 (v1.0) | UI, push-to-talk on the touch strip, touch menu, images | `tools/muse/board.sh build core2` |
+ | Freenove FNK0104B | UI, touch, BOOT push-to-talk, settings, images | `tools/muse/board.sh build fnk0104b` |
++| [Freenove FNK0104N](devices/guides/freenove-fnk0104n.md) (experimental migration) | 3.5-inch touch UI, BOOT push-to-talk, ES8311 audio; live calls and wake word are opt-in | `tools/muse/board.sh build fnk0104n` |
+ | VN ESP32-S3 1.83-inch NV3023 | UI, BOOT push-to-talk, Vol+/Vol- menu, images | `tools/muse/board.sh build vn183` |
+ | FoloToy AI Passport (experimental) | UI, push-to-talk with text replies, three-button menu | `tools/muse/board.sh build ai-passport` |
+ | Deotaland RoRoLee | UI, BOOT push-to-talk, VOL-/VOL+ menu, images | `tools/muse/board.sh build rorolee` |
+diff --git a/esp32/components/muse/CMakeLists.txt b/esp32/components/muse/CMakeLists.txt
+index 895c9c4..147a2b3 100644
+--- a/esp32/components/muse/CMakeLists.txt
++++ b/esp32/components/muse/CMakeLists.txt
+@@ -193,6 +193,8 @@ if(CONFIG_MUSE_ENABLED)
+         list(APPEND srcs "boards/board_m5stack_core2.c")
+     elseif(CONFIG_MUSE_BOARD_FNK0104B)
+         list(APPEND srcs "boards/board_fnk0104b.c")
++    elseif(CONFIG_MUSE_BOARD_FREENOVE_FNK0104N)
++        list(APPEND srcs "boards/board_freenove_fnk0104n.c")
+     elseif(CONFIG_MUSE_BOARD_GUITION_JC3248W535)
+         list(APPEND srcs "boards/board_guition_jc3248w535.c")
+     elseif(CONFIG_MUSE_BOARD_WAVESHARE_S3_LCD7)
+diff --git a/esp32/components/muse/Kconfig b/esp32/components/muse/Kconfig
+index 3b7168e..4ff3b01 100644
+--- a/esp32/components/muse/Kconfig
++++ b/esp32/components/muse/Kconfig
+@@ -207,6 +207,9 @@ menu "Muse"
+         config MUSE_BOARD_FNK0104B
+             bool "Freenove FNK0104B (ESP32-S3, 240x320 touch LCD, ES8311 speaker and mic)"
+             depends on IDF_TARGET_ESP32S3
++        config MUSE_BOARD_FREENOVE_FNK0104N
++            bool "Freenove FNK0104N (ESP32-S3, 320x480 touch LCD, ES8311 speaker and mic)"
++            depends on IDF_TARGET_ESP32S3
+         config MUSE_BOARD_GUITION_JC3248W535
+             bool "Guition JC3248W535 (ESP32-S3, 3.5\" 320x480 touch LCD, speaker)"
+             depends on IDF_TARGET_ESP32S3
+@@ -319,6 +322,7 @@ menu "Muse"
+         default "m5stack_cores3lite" if MUSE_BOARD_M5STACK_CORES3LITE
+         default "m5stack_core2" if MUSE_BOARD_M5STACK_CORE2
+         default "fnk0104b" if MUSE_BOARD_FNK0104B
++        default "freenove_fnk0104n" if MUSE_BOARD_FREENOVE_FNK0104N
+         default "guition_jc3248w535" if MUSE_BOARD_GUITION_JC3248W535
+         default "waveshare_s3_lcd7" if MUSE_BOARD_WAVESHARE_S3_LCD7
+         default "waveshare_s3_lcd128" if MUSE_BOARD_WAVESHARE_S3_LCD128
+@@ -658,6 +662,18 @@ menu "Muse"
+             played for the idle limit, or at the length limit. Muse's VM
+             has to accept voice calls from this gadget's credentials.
+ 
++    config MUSE_WAKEWORD_START_CALL
++        bool "Start a live call when Hey Muse is detected"
++        depends on MUSE_WAKEWORD_ENABLE && MUSE_REALTIME_VOICE
++        default n
++        help
++            When wake-word listening is enabled on the device, a qualified
++            Hey Muse detection starts a hands-free live call. Wait for the
++            listening state before speaking. The wake phrase is not uploaded.
++            Wake detection stays paused throughout the call and rearms after
++            call cleanup. A talk-button press or the call timers end the call.
++            With this disabled, wake detections keep starting voice notes.
++
+     config MUSE_VOICE_NOTE_TOGGLE
+         bool "Press once to record a voice note, press again to send"
+         depends on MUSE_ENABLED && !MUSE_REALTIME_VOICE
+diff --git a/esp32/components/muse/boards/board_freenove_fnk0104n.c b/esp32/components/muse/boards/board_freenove_fnk0104n.c
+new file mode 100644
+index 0000000..045d00b
+--- /dev/null
++++ b/esp32/components/muse/boards/board_freenove_fnk0104n.c
+@@ -0,0 +1,776 @@
++/*
++ * Copyright (c) Meta Platforms, Inc. and affiliates.
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++/*
++ * Freenove FNK0104N: ESP32-S3R8 (16 MB flash, 8 MB octal PSRAM),
++ * 3.5" 320x480 ST77922 IPS LCD over QSPI with capacitive touch,
++ * ES8311 codec with onboard mic and SC8002B speaker amp, WS2812 on
++ * GPIO40 (MTDO, unused), battery on GPIO8 through a 1:1 divider.
++ * BOOT (GPIO0) is talk. Native USB Serial/JTAG (303a:1001).
++ *
++ * Pins: audio, I2C and battery follow Freenove's tutorial sketches
++ * (https://github.com/Freenove/Freenove_ESP32_S3_Display:
++ * Sketch_07.1_Music for ES8311/I2S/I2C, Sketch_05.1_Battery_Voltage
++ * for the battery divider). The QSPI display pins come from Freenove's
++ * 3.5" schematic (LCD_SDA3/CS/SDA0/SCK/SDA1/SDA2); the backlight pin is
++ * the schematic's best reading and the touch protocol is bring-up until
++ * the first boot's I2C scan reports the controller. The amp enable is
++ * driven LOW in every Freenove sketch, so pa_reverted.
++ */
++#include <string.h>
++
++#include "driver/i2c_master.h"
++#include "driver/i2s_std.h"
++#include "driver/ledc.h"
++#include "driver/spi_master.h"
++#include "driver/usb_serial_jtag.h"
++#include "esp_adc/adc_oneshot.h"
++#include "esp_attr.h"
++#include "esp_check.h"
++#include "esp_codec_dev_defaults.h"
++/* FNK0104N uses the raw QSPI panel driver below; no esp_lcd handle. */
++#include "esp_log.h"
++#include "esp_lv_adapter.h"
++#include "esp_sleep.h"
++#include "esp_timer.h"
++#include "freertos/FreeRTOS.h"
++#include "freertos/task.h"
++
++#include "muse_audio.h"
++#include "muse_board.h"
++#include "muse_mem.h"
++
++static const char *TAG = "board";
++
++#define LCD_H_RES 320
++#define LCD_V_RES 480
++#define LCD_HOST SPI2_HOST
++#define LCD_SCLK GPIO_NUM_12
++#define LCD_SDA0 GPIO_NUM_11
++#define LCD_SDA1 GPIO_NUM_13
++#define LCD_SDA2 GPIO_NUM_14
++#define LCD_SDA3 GPIO_NUM_9
++#define LCD_CS GPIO_NUM_10
++#define LCD_RST GPIO_NUM_NC   /* panel reset is tied to the board reset */
++#define LCD_BL GPIO_NUM_41    /* MTDI per the 2026-05-19 schematic; active high
++                               * through the Q4 BSS138 low-side switch.
++                               * (GPIO42 is MTMS/LCD_TE, an input ΓÇö driving it
++                               * was the dark-screen bug.) */
++#define DRAW_BUF_LINES 16 /* 32 lines starves internal SRAM (BLE+WiFi scan leave <8KB contiguous, breaking provision task); 16 lines = 20KB saved */
++
++/* Shared by the ES8311 codec and the touch controller. */
++#define I2C_SDA GPIO_NUM_38
++#define I2C_SCL GPIO_NUM_39
++#define ES8311_ADDR ES8311_CODEC_DEFAULT_ADDR
++
++/* FNK0104N touch controller (not the FT6336U on the FNK0104B).
++ * Freenove's ST77922_Touch.h: I2C 0x55, 16-bit BE register addressing,
++ * GPIO48 reset, GPIO47 interrupt. */
++#define TOUCH_ADDR 0x55
++#define TOUCH_RST GPIO_NUM_48
++#define TOUCH_INT GPIO_NUM_47
++#define TOUCH_REG_INFO 0x0010
++#define TOUCH_REG_POINT0 0x0014
++#define TOUCH_REG_FWVER 0x0000
++#define TOUCH_REG_STATUS 0x0001
++#define TOUCH_REG_MAX_TOUCHES 0x0009
++#define TOUCH_REG_SENSE_HI 0x000A
++#define TOUCH_REG_SENSE_LO 0x000B
++
++#define I2S_MCK GPIO_NUM_17
++#define I2S_BCLK GPIO_NUM_18
++#define I2S_DIN GPIO_NUM_16  /* mic data into the S3 */
++#define I2S_DOUT GPIO_NUM_15 /* speaker data out of the S3 */
++#define I2S_WS GPIO_NUM_21
++#define PA_EN GPIO_NUM_1      /* amp enabled while LOW */
++
++#define TALK_GPIO GPIO_NUM_0  /* BOOT button */
++#define BATT_ADC ADC_CHANNEL_8 /* GPIO8, 1:1 divider (Freenove Sketch_05.1) */
++
++static i2c_master_bus_handle_t s_i2c;
++static i2c_master_dev_handle_t s_touch_dev;
++static bool touch_wait_ready(const char *where);
++static uint8_t s_touch_addr;
++static muse_gpio_button_t s_talk;
++static adc_oneshot_unit_handle_t s_adc;
++
++static void i2c_scan(void)
++{
++    ESP_LOGI(TAG, "I2C scan on SDA=%d SCL=%d:", I2C_SDA, I2C_SCL);
++    for (uint8_t a = 0x08; a < 0x78; a++) {
++        if (i2c_master_probe(s_i2c, a, 20) == ESP_OK) {
++            /* Freenove touch is at 0x55 (7-bit). ES8311 codec is at 0x18. */
++            const char *label = (a == 0x18) ? " (ES8311 codec)" :
++                                (a == 0x55) ? " (touch)" : " (unknown)";
++            ESP_LOGI(TAG, "  device at 0x%02x%s", a, label);
++            if (s_touch_addr == 0 && a == 0x55) {
++                s_touch_addr = a;
++            }
++        }
++    }
++    if (s_touch_addr == 0) {
++        ESP_LOGW(TAG, "no touch controller found on I2C");
++    }
++}
++
++static esp_err_t init(void)
++{
++    const i2c_master_bus_config_t i2c_cfg = {
++        .i2c_port = I2C_NUM_0,
++        .sda_io_num = I2C_SDA,
++        .scl_io_num = I2C_SCL,
++        .clk_source = I2C_CLK_SRC_DEFAULT,
++        .glitch_ignore_cnt = 7,
++        .flags.enable_internal_pullup = true,
++    };
++    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&i2c_cfg, &s_i2c), TAG, "i2c");
++
++    /* Freenove requires an explicit touch reset before the controller
++     * ACKs reliably on the bus; pulse it before the scan. */
++    gpio_set_direction(TOUCH_RST, GPIO_MODE_OUTPUT);
++    gpio_set_level(TOUCH_RST, 0);
++    vTaskDelay(pdMS_TO_TICKS(100));
++    gpio_set_level(TOUCH_RST, 1);
++    vTaskDelay(pdMS_TO_TICKS(100));
++    gpio_set_direction(TOUCH_INT, GPIO_MODE_INPUT);
++
++    /* Find the touch controller before the codec claims the bus. */
++    i2c_scan();
++    if (s_touch_addr != 0) {
++        const i2c_device_config_t touch_cfg = {
++            .dev_addr_length = I2C_ADDR_BIT_LEN_7,
++            .device_address = s_touch_addr,
++            .scl_speed_hz = 100000,
++        };
++        ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(s_i2c, &touch_cfg, &s_touch_dev), TAG, "touch i2c");
++        touch_wait_ready("board init");
++    }
++
++    ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_talk, TALK_GPIO), TAG, "talk button");
++
++    const adc_oneshot_unit_init_cfg_t adc_cfg = { .unit_id = ADC_UNIT_1 };
++    ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&adc_cfg, &s_adc), TAG, "adc");
++    const adc_oneshot_chan_cfg_t ch_cfg = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
++    return adc_oneshot_config_channel(s_adc, BATT_ADC, &ch_cfg);
++}
++
++/* Freenove ST77922_TOUCH protocol: 16-bit big-endian register address,
++ * then a combined I2C read. TOUCH_INFO bit 3 marks an updated point
++ * frame; TOUCH_POINT0 holds 7 bytes per finger, byte 0 bit 7 set when
++ * the point is present, X = ((b0 & 0x3F) << 8) | b1, Y likewise at b2/b3.
++ * Diagnostics log INFO transitions and the first touches so a bench
++ * session can verify the protocol against the real panel. */
++static esp_err_t touch_reg_read(uint16_t reg, uint8_t *out, size_t len)
++{
++    if (!s_touch_dev) {
++        return ESP_ERR_INVALID_STATE;
++    }
++    uint8_t addr[2] = { (uint8_t)(reg >> 8), (uint8_t)(reg & 0xff) };
++    return i2c_master_transmit_receive(s_touch_dev, addr, sizeof(addr), out, len, 50);
++}
++
++static uint8_t s_touch_max_points = 1;
++
++/* Freenove's init flow (ST77922_Touch.cpp) waits after reset for the TDDI
++ * touch core to leave its Init state: STATUS (0x0001) low nibble must read
++ * 0 (Normal) before any other register is meaningful (Sitronix TDDI
++ * Interface Protocol, Status Register section). The v999.1.0 driver never
++ * waited ΓÇö and display_start's LCD software reset (0x01) puts the whole
++ * TDDI back into Init AFTER board init ran ΓÇö so INFO read 0x00 forever
++ * and no touch frame was ever reported (bench tap test 2026-10-28: taps
++ * produced zero touch log lines). Poll STATUS to Normal here, after the
++ * final reset, and log what the controller reports. */
++static bool touch_wait_ready(const char *where)
++{
++    if (!s_touch_dev) {
++        return false;
++    }
++    uint8_t st = 0xff;
++    int waited = 0;
++    while (waited < 3000) {
++        if (touch_reg_read(TOUCH_REG_STATUS, &st, 1) == ESP_OK && (st & 0x0f) == 0) {
++            break;
++        }
++        vTaskDelay(pdMS_TO_TICKS(10));
++        waited += 10;
++    }
++    uint8_t fw = 0, mt = 0;
++    touch_reg_read(TOUCH_REG_FWVER, &fw, 1);
++    if (touch_reg_read(TOUCH_REG_MAX_TOUCHES, &mt, 1) == ESP_OK && mt >= 1 && mt <= 10) {
++        s_touch_max_points = mt;
++    }
++    /* Readiness is an explicit result, not just a log line: STATUS Normal
++     * is necessary but NOT proof of touch ΓÇö acceptance is actual touch
++     * frames in touch_read_cb. */
++    bool ready = (st & 0x0f) == 0;
++    if (ready) {
++        ESP_LOGI(TAG, "touch ready (%s): STATUS=0x%02x after %d ms, FW=0x%02x, max_touches=%u",
++                 where, st, waited, fw, s_touch_max_points);
++    } else {
++        ESP_LOGW(TAG, "touch NOT ready (%s): STATUS=0x%02x after %d ms (device status=%u error=%u), FW=0x%02x, max_touches=%u",
++                 where, st, waited, st & 0x0f, (st >> 4) & 0x0f, fw, s_touch_max_points);
++    }
++    return ready;
++}
++
++static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
++{
++    (void)indev;
++    /* INFO bit 3 marks a NEW frame; between frames the controller has
++     * nothing to say, which is not a release. Preserve the last state so
++     * a held finger (slider drags, scrolls) doesn't flicker. A fresh
++     * frame without a present point is the real release. */
++    static lv_point_t s_last_point;
++    static bool s_last_pressed;
++    data->point = s_last_point;
++    data->state = s_last_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
++    if (!s_touch_dev) {
++        return;
++    }
++    uint8_t info = 0;
++    if (touch_reg_read(TOUCH_REG_INFO, &info, 1) != ESP_OK) {
++        static int s_errs;
++        if (s_errs < 5 || (s_errs % 200) == 0) {
++            ESP_LOGW(TAG, "touch INFO read failed (%d)", s_errs);
++        }
++        s_errs++;
++        return;
++    }
++    static uint8_t s_last_info = 0xff;
++    if (info != s_last_info) {
++        ESP_LOGI(TAG, "touch INFO=0x%02x", info);
++        s_last_info = info;
++    }
++    /* Bring-up diagnostics: for roughly the first minute of polling,
++     * report STATUS, the sensing frame counter (TDDI reg 0x000A/0x000B ΓÇö
++     * it advances once per scanned frame) and the INT line every ~75
++     * polls, so a bench tap test shows whether the panel is scanning. */
++    static unsigned s_calls;
++    s_calls++;
++    if (s_calls <= 2000 && (s_calls % 75) == 0) {
++        uint8_t st2 = 0, sh = 0, sl = 0;
++        touch_reg_read(TOUCH_REG_STATUS, &st2, 1);
++        touch_reg_read(TOUCH_REG_SENSE_HI, &sh, 1);
++        touch_reg_read(TOUCH_REG_SENSE_LO, &sl, 1);
++        ESP_LOGI(TAG, "touch diag: STATUS=0x%02x sense=%u INT=%d INFO=0x%02x",
++                 st2, ((unsigned)sh << 8) | sl, gpio_get_level(TOUCH_INT), info);
++    }
++    if (!(info & 0x08)) {
++        return;   /* no new frame: keep reporting the preserved state */
++    }
++    /* Freenove reads all points in one transaction from POINT0. */
++    uint8_t p[7 * 10] = {0};
++    if (touch_reg_read(TOUCH_REG_POINT0, p, 7u * s_touch_max_points) != ESP_OK) {
++        return;
++    }
++    if (!(p[0] & 0x80)) {
++        s_last_pressed = false;
++        data->state = LV_INDEV_STATE_RELEASED;
++        return;
++    }
++    int x = ((p[0] & 0x3f) << 8) | p[1];
++    int y = ((p[2] & 0x3f) << 8) | p[3];
++    static int s_logged = 0;
++    if (s_logged < 10) {
++        ESP_LOGI(TAG, "touch raw %02x %02x %02x %02x %02x %02x %02x -> (%d,%d)",
++                 p[0], p[1], p[2], p[3], p[4], p[5], p[6], x, y);
++        s_logged++;
++    }
++    if (x >= 0 && x < LCD_H_RES && y >= 0 && y < LCD_V_RES) {
++        s_last_point.x = x;
++        s_last_point.y = y;
++        s_last_pressed = true;
++        data->point = s_last_point;
++        data->state = LV_INDEV_STATE_PRESSED;
++    }
++}
++
++/* Static handle for LVGL flush callback */
++static spi_device_handle_t s_qspi_dev = NULL;
++static int s_flush_count;
++static int s_flush_errors;
++
++/* Stage four rows in internal DMA memory: 2.5 KB rather than another full
++ * LVGL draw buffer. The ST77922 auto-advances its RAMWR address in a window.
++ * The old flush sent THREE polling transactions per ROW; now per 4-row block.
++ */
++#define FLUSH_BLOCK_ROWS 4
++DMA_ATTR static uint16_t s_flush_block[LCD_H_RES * FLUSH_BLOCK_ROWS] __attribute__((aligned(4)));
++
++static esp_err_t freenove_window_reg(uint8_t reg, const uint8_t data[4])
++{
++    spi_transaction_ext_t t = {0};
++    t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
++    t.base.cmd = 0x02;
++    t.base.addr = ((uint32_t)reg) << 8;
++    t.command_bits = 8;
++    t.address_bits = 24;
++    t.base.tx_buffer = data;
++    t.base.length = 32;
++    gpio_set_level(LCD_CS, 0);
++    esp_err_t err = spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t *)&t);
++    gpio_set_level(LCD_CS, 1);
++    return err;
++}
++
++static esp_err_t freenove_write_rect(int x1, int y1, int x2, int y2,
++                                    const uint16_t *pixels, size_t count)
++{
++    uint8_t col[4] = {x1 >> 8, x1 & 0xff, x2 >> 8, x2 & 0xff};
++    uint8_t row[4] = {y1 >> 8, y1 & 0xff, y2 >> 8, y2 & 0xff};
++    esp_err_t err = freenove_window_reg(0x2A, col);
++    if (err != ESP_OK) return err;
++    err = freenove_window_reg(0x2B, row);
++    if (err != ESP_OK) return err;
++    spi_transaction_ext_t t = {0};
++    t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR | SPI_TRANS_MODE_QIO;
++    t.base.cmd = 0x32;
++    t.base.addr = 0x2C << 8;
++    t.command_bits = 8;
++    t.address_bits = 24;
++    t.base.tx_buffer = pixels; /* bytes already swapped to panel order */
++    t.base.length = count * sizeof(*pixels) * 8;
++    gpio_set_level(LCD_CS, 0);
++    err = spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t *)&t);
++    gpio_set_level(LCD_CS, 1);
++    return err;
++}
++
++/* Partial LVGL v9 buffers can have a padded BYTE stride: never index rows
++ * using just the visible rectangle's width. */
++static void freenove_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
++{
++    s_flush_count++;
++    if (!s_qspi_dev || !px_map) {
++        lv_display_flush_ready(disp);
++        return;
++    }
++    const int src_x1 = area->x1, src_w = area->x2 - area->x1 + 1;
++    const int h = area->y2 - area->y1 + 1;
++    if (src_w <= 0 || h <= 0 || area->x1 < 0 || area->y1 < 0 ||
++        area->x2 >= LCD_H_RES || area->y2 >= LCD_V_RES) {
++        s_flush_errors++;
++        ESP_LOGE(TAG, "flush bounds invalid");
++        lv_display_flush_ready(disp);
++        return;
++    }
++
++    /* QSPI pixel groups need both LEFT and RIGHT edges aligned to 4.
++     * Edge padding duplicates the nearest pixel rather than reading outside
++     * LVGL's rendered area. */
++    const int x1 = src_x1 & ~3;
++    int x2 = area->x2 | 3;
++    if (x2 >= LCD_H_RES) x2 = LCD_H_RES - 1;
++    const int w = x2 - x1 + 1;
++
++    const lv_draw_buf_t *active = lv_display_get_buf_active(disp);
++    const bool matched = active && active->data == px_map;
++    const uint32_t stride = matched ? active->header.stride :
++        lv_draw_buf_width_to_stride((uint32_t)src_w, LV_COLOR_FORMAT_RGB565);
++    if (stride < (uint32_t)src_w * sizeof(uint16_t) ||
++        (matched && (uint64_t)stride * h > active->data_size)) {
++        s_flush_errors++;
++        ESP_LOGE(TAG, "flush stride invalid: %u bytes, width %d, rows %d",
++                 (unsigned)stride, src_w, h);
++        lv_display_flush_ready(disp);
++        return;
++    }
++
++    const int64_t start_us = esp_timer_get_time();
++    int chunks = 0;
++    unsigned bytes_sent = 0;
++    for (int yy = 0; yy < h; yy += FLUSH_BLOCK_ROWS) {
++        int rows = h - yy < FLUSH_BLOCK_ROWS ? h - yy : FLUSH_BLOCK_ROWS;
++        for (int ry = 0; ry < rows; ry++) {
++            const uint16_t *src = (const uint16_t *)(px_map + (size_t)(yy + ry) * stride);
++            uint16_t *dst = &s_flush_block[ry * w];
++            for (int xx = 0; xx < w; xx++) {
++                int source_x = x1 + xx - src_x1;
++                if (source_x < 0) source_x = 0;
++                if (source_x >= src_w) source_x = src_w - 1;
++                uint16_t pixel = src[source_x];
++                dst[xx] = (uint16_t)((pixel << 8) | (pixel >> 8));
++            }
++        }
++        esp_err_t err = freenove_write_rect(x1, area->y1 + yy,
++                                           x2, area->y1 + yy + rows - 1,
++                                           s_flush_block, (size_t)w * rows);
++        if (err != ESP_OK) {
++            s_flush_errors++;
++            ESP_LOGE(TAG, "flush block y=%d failed: %s", area->y1 + yy, esp_err_to_name(err));
++            break;
++        }
++        chunks++;
++        bytes_sent += (unsigned)(w * rows * sizeof(uint16_t));
++    }
++
++    if (s_flush_count <= 5 || s_flush_count % 100 == 0) {
++        ESP_LOGI(TAG, "flush #%d %dx%d at (%d,%d) stride=%u chunks=%d bytes=%u time=%lldus err=%d",
++                 s_flush_count, w, h, x1, area->y1, (unsigned)stride, chunks,
++                 bytes_sent, (long long)(esp_timer_get_time() - start_us), s_flush_errors);
++    }
++    lv_display_flush_ready(disp); /* synchronous polling has finished */
++}
++
++static lv_display_t *display_start(lv_indev_t **touch)
++{
++    const ledc_timer_config_t bl_timer = {
++        .speed_mode = LEDC_LOW_SPEED_MODE,
++        .duty_resolution = LEDC_TIMER_10_BIT,
++        .timer_num = LEDC_TIMER_0,
++        .freq_hz = 20000,
++        .clk_cfg = LEDC_AUTO_CLK,
++    };
++    const ledc_channel_config_t bl_ch = {
++        .gpio_num = LCD_BL,
++        .speed_mode = LEDC_LOW_SPEED_MODE,
++        .channel = LEDC_CHANNEL_0,
++        .timer_sel = LEDC_TIMER_0,
++        .duty = 0,
++    };
++    if (ledc_timer_config(&bl_timer) != ESP_OK || ledc_channel_config(&bl_ch) != ESP_OK) {
++        return NULL;
++    }
++    /* DIAGNOSTIC 2026-10-13: force full brightness at boot to isolate the
++     * faint-backlight report. If the screen is bright, the UI brightness
++     * path is at fault; if still faint, it's hardware. Remove after test. */
++    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 1023);
++    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
++
++    /* Freenove raw SPI driver (bypasses ESP-IDF LCD driver entirely).
++     * Uses Freenove's exact protocol: SPI cmd 0x02 (1-bit) for registers,
++     * 0x32 (4-bit) for pixel data, LCD reg as 24-bit SPI address. */
++    /* use s_qspi_dev static */
++    /* FIX 1: Initialize SPI bus explicitly (was missing) */
++    {
++        const spi_bus_config_t bus = {
++            .sclk_io_num = LCD_SCLK,
++            .data0_io_num = LCD_SDA0,
++            .data1_io_num = LCD_SDA1,
++            .data2_io_num = LCD_SDA2,
++            .data3_io_num = LCD_SDA3,
++            .max_transfer_sz = 320 * 16 * 2,
++            .flags = SPICOMMON_BUSFLAG_IOMUX_PINS,
++        };
++        esp_err_t ret = spi_bus_initialize(LCD_HOST, &bus, SPI_DMA_CH_AUTO);
++        if (ret != ESP_OK) {
++            ESP_LOGE(TAG, "spi_bus_initialize failed: %s", esp_err_to_name(ret));
++            return NULL;
++        }
++    }
++    {
++        spi_device_interface_config_t devcfg = {
++            .command_bits = 0,
++            .address_bits = 0,
++            .mode = 0,
++            .clock_speed_hz = 40 * 1000 * 1000, /* 40MHz for RDDPM read */
++            .spics_io_num = -1, /* manual CS */
++            .flags = SPI_DEVICE_HALFDUPLEX,
++            .queue_size = 17,
++        };
++        esp_err_t ret = spi_bus_add_device(LCD_HOST, &devcfg, &s_qspi_dev);
++        if (ret != ESP_OK) {
++            ESP_LOGE(TAG, "spi_bus_add_device failed: %s", esp_err_to_name(ret));
++            return NULL;
++        }
++    }
++    gpio_set_direction(LCD_CS, GPIO_MODE_OUTPUT);
++    gpio_set_level(LCD_CS, 1);
++    /* Helper to send LCD register write via raw SPI, checking return code */
++    #define LCD_WR(cmd_, data_, len_) do { \
++        gpio_set_level(LCD_CS, 0); \
++        spi_transaction_ext_t t_; memset(&t_, 0, sizeof(t_)); \
++        t_.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR; \
++        t_.base.cmd = 0x02; t_.base.addr = ((uint32_t)(cmd_) << 8); \
++        t_.command_bits = 8; t_.address_bits = 24; \
++        if ((len_) > 0) { t_.base.tx_buffer = (data_); t_.base.length = 8 * (len_); } \
++        esp_err_t r_ = spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t*)&t_); \
++        gpio_set_level(LCD_CS, 1); \
++        if (r_ != ESP_OK) { ESP_LOGE(TAG, "LCD_WR 0x%02X failed: %s", (cmd_), esp_err_to_name(r_)); return NULL; } \
++    } while(0)
++    /* Software reset first */
++    LCD_WR(0x01, NULL, 0);
++    vTaskDelay(pdMS_TO_TICKS(120));
++    /* Send Freenove vendor init via raw SPI ΓÇö EXACT port from ST77922.cpp */
++    {
++        static const struct { uint8_t cmd; uint8_t len; uint8_t delay; uint8_t data[16]; } init[] = {
++            {0xF1,1,0,{0x00}}, {0x60,3,0,{0x00,0x00,0x00}}, {0x65,1,0,{0x80}},
++            {0x79,1,0,{0x06}}, {0x7B,3,0,{0x00,0x08,0x08}},
++            {0x80,11,0,{0x55,0x62,0x2F,0x17,0xF0,0x52,0x70,0xD2,0x52,0x62,0xEA}},
++            {0x81,4,0,{0x26,0x52,0x72,0x27}}, {0x84,2,0,{0x92,0x25}},
++            {0x87,6,0,{0x10,0x10,0x58,0x00,0x02,0x3A}},
++            {0x88,15,0,{0x00,0x00,0x2C,0x10,0x04,0x00,0x00,0x00,0x01,0x01,0x01,0x01,0x01,0x00,0x06}},
++            {0x89,3,0,{0x00,0x00,0x00}},
++            {0x8A,11,0,{0x13,0x00,0x2C,0x00,0x00,0x2C,0x10,0x10,0x00,0x3E,0x19}},
++            {0x8B,9,0,{0x15,0xB1,0xB1,0x44,0x96,0x2C,0x10,0x97,0x8E}},
++            {0x8C,13,0,{0x1D,0xB1,0xB1,0x44,0x96,0x2C,0x10,0x50,0x0F,0x01,0xC5,0x12,0x09}},
++            {0x8D,1,0,{0x0C}}, {0x8E,6,0,{0x33,0x01,0x0C,0x13,0x01,0x01}},
++            {0xB3,2,0,{0x00,0x30}}, {0xF1,1,0,{0x00}}, {0x71,1,0,{0xD0}},
++            {0x66,2,0,{0x02,0x3F}}, {0xBE,3,0,{0x26,0x00,0x9D}},
++            {0x70,12,0,{0x01,0xA0,0x11,0x40,0xE0,0x00,0x11,0x69,0x11,0x00,0x00,0x1A}},
++            {0x90,9,0,{0x04,0x04,0x55,0x74,0x00,0x40,0x43,0x27,0x27}},
++            {0x91,9,0,{0x04,0x04,0x55,0x75,0x00,0x40,0x42,0x27,0x27}},
++            {0x92,10,0,{0x04,0x44,0x55,0xC0,0x06,0x00,0x07,0x05,0x90,0x27}},
++            {0x93,10,0,{0x04,0x43,0x11,0x00,0x00,0x00,0x00,0x05,0x90,0x27}},
++            {0x94,6,0,{0x00,0x00,0x00,0x00,0x00,0x00}},
++            {0x95,5,0,{0x96,0x16,0x00,0x00,0xFF}},
++            {0x96,12,0,{0x44,0x53,0x03,0x12,0x23,0x24,0x06,0x05,0x94,0x27,0x00,0x44}},
++            {0x97,12,0,{0x44,0x53,0x47,0x56,0x20,0x20,0x02,0x01,0x94,0x27,0x00,0x44}},
++            {0xBA,5,0,{0x55,0x94,0x2D,0x94,0x27}},
++            {0x9A,7,0,{0x40,0x00,0x06,0x00,0x00,0x00,0x00}},
++            {0x9B,7,0,{0x00,0x00,0x06,0x00,0x00,0x00,0x00}},
++            {0x9C,13,0,{0x5C,0x12,0x00,0x00,0x10,0x12,0x00,0x00,0x10,0x02,0x00,0x00,0x00}},
++            {0x9D,8,0,{0x8A,0x51,0x00,0x00,0x00,0x80,0x1E,0x01}},
++            {0x9E,7,0,{0x51,0x00,0x00,0x00,0x80,0x1E,0x01}},
++            {0xB4,12,0,{0x1D,0x1C,0x1E,0x0B,0x14,0x02,0x13,0x09,0x1E,0x00,0x1E,0x10}},
++            {0xB5,12,0,{0x1D,0x1C,0x1E,0x0A,0x15,0x03,0x11,0x08,0x1E,0x01,0x1E,0x12}},
++            {0xB6,7,0,{0x77,0x77,0x00,0x0A,0xFF,0x0A,0xFF}},
++            {0x86,14,0,{0xCD,0x04,0xB1,0x02,0x58,0x12,0x58,0x0C,0x13,0x01,0xA5,0x00,0xA5,0xA5}},
++            {0xB7,16,0,{0x07,0x0A,0x0E,0x06,0x05,0x03,0x2B,0x03,0x03,0x42,0x07,0x10,0x10,0x2E,0x3F,0x0D}},
++            {0xB8,16,0,{0x07,0x0A,0x0D,0x05,0x05,0x02,0x2B,0x02,0x03,0x42,0x06,0x10,0x0F,0x2E,0x3F,0x0D}},
++            {0xB9,2,0,{0x23,0x23}}, {0xBF,6,0,{0x10,0x14,0x14,0x0B,0x0B,0x0B}},
++            {0xF2,1,0,{0x00}}, {0x73,5,0,{0x04,0xDA,0x12,0x54,0x47}},
++            {0x77,5,0,{0x6B,0x5B,0xFD,0xC3,0xC5}}, {0x7A,2,0,{0x15,0x27}},
++            {0x7B,2,0,{0x04,0x57}}, {0x7E,2,0,{0x01,0x0E}}, {0xBF,1,0,{0x36}},
++            {0xE3,2,0,{0x40,0x40}}, {0xF0,1,0,{0x00}}, {0xD0,1,0,{0x00}},
++            {0x2A,4,0,{0x00,0x00,0x01,0x3F}}, {0x2B,4,0,{0x00,0x00,0x01,0xDF}},
++            {0x21,0,0,{}}, {0x11,0,120,{}}, {0x29,0,0,{}},
++            {0x2C,0,0,{}}, {0x3A,1,0,{0x01}}, {0x36,1,0,{0x00}}, {0x35,1,20,{0x01}},
++        };
++        for (unsigned i = 0; i < sizeof(init)/sizeof(init[0]); i++) {
++            LCD_WR(init[i].cmd, init[i].len ? (void*)init[i].data : NULL, init[i].len);
++            if (init[i].delay) vTaskDelay(pdMS_TO_TICKS(init[i].delay));
++        }
++        ESP_LOGI(TAG, "Freenove raw SPI init done");
++    }
++    #undef LCD_WR
++    /* DIAGNOSTIC: Read RDDPM (0x0A) to verify panel is responding.
++     * 0x9C = display on (working), 0xFF = no reply (not working). */
++    {
++        uint8_t rddpm = 0;
++        gpio_set_level(LCD_CS, 0);
++        spi_transaction_ext_t t; memset(&t, 0, sizeof(t));
++        t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
++        t.base.cmd = 0x02; t.base.addr = 0x0A << 8;
++        t.command_bits = 8; t.address_bits = 24;
++        t.base.rx_buffer = &rddpm; t.base.rxlength = 8;
++        esp_err_t r = spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t*)&t);
++        gpio_set_level(LCD_CS, 1);
++        if (r == ESP_OK) {
++            ESP_LOGI(TAG, "DIAG: RDDPM=0x%02X (%s)", rddpm,
++                     rddpm == 0x9C ? "DISPLAY ON" : (rddpm == 0xFF ? "NO REPLY" : "UNKNOWN"));
++        } else {
++            ESP_LOGE(TAG, "DIAG: RDDPM read failed: %s", esp_err_to_name(r));
++        }
++    }
++    /* Initialize LVGL adapter FIRST (provides lv_init, tick, mutex) */
++    esp_lv_adapter_config_t adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
++    adapter_cfg.task_core_id = MUSE_UI_CORE;
++    adapter_cfg.task_priority = MUSE_UI_PRIORITY;
++    if (esp_lv_adapter_init(&adapter_cfg) != ESP_OK) {
++        ESP_LOGE(TAG, "esp_lv_adapter_init failed");
++        return NULL;
++    }
++    /* Create LVGL display using raw SPI flush */
++    lv_display_t *disp = lv_display_create(LCD_H_RES, LCD_V_RES);
++    if (!disp) {
++        ESP_LOGE(TAG, "lv_display_create failed");
++        return NULL;
++    }
++    /* 16-row buffers = 10,240 bytes, within SPI limit */
++    static uint8_t buf1[320*16*2] __attribute__((aligned(4)));
++    static uint8_t buf2[320*16*2] __attribute__((aligned(4)));
++    lv_display_set_buffers(disp, buf1, buf2, sizeof(buf1), LV_DISPLAY_RENDER_MODE_PARTIAL);
++    lv_display_set_flush_cb(disp, freenove_flush_cb);
++    /* Explicitly set RGB565 color format */
++    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
++    /* The LCD software reset at the top of this function reset the whole
++     * TDDI, touch core included. Wait for the touch core to reach Normal
++     * state now ΓÇö after the last reset it will see ΓÇö before LVGL starts
++     * polling it. */
++    if (!touch_wait_ready("display_start")) {
++        ESP_LOGW(TAG, "registering touch pointer anyway; read_cb diagnostics will show its state");
++    }
++    /* Register the touch pointer BEFORE starting the adapter task, so no
++     * LVGL pass can run without its input device in place. */
++    *touch = NULL;
++    if (s_touch_dev) {
++        lv_indev_t *indev = lv_indev_create();
++        if (indev) {
++            lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
++            lv_indev_set_display(indev, disp);
++            lv_indev_set_read_cb(indev, touch_read_cb);
++            *touch = indev;
++            ESP_LOGI(TAG, "FNK0104N touch pointer registered on I2C 0x55");
++        } else {
++            ESP_LOGE(TAG, "LVGL touch indev allocation failed");
++        }
++    }
++    if (esp_lv_adapter_start() != ESP_OK) {
++        ESP_LOGE(TAG, "esp_lv_adapter_start failed");
++        return NULL;
++    }
++    ESP_LOGI(TAG, "Freenove LVGL display ready");
++    return disp;
++}
++
++static bool display_lock(int timeout_ms)
++{
++    return esp_lv_adapter_lock(timeout_ms) == ESP_OK;
++}
++
++static void set_brightness(int pct)
++{
++    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, pct * 1023 / 100);
++    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
++}
++
++static void panel_sleep(bool sleep)
++{
++    /* Raw SPI driver: send SLPIN/SLPOUT directly, skip if not initialized */
++    if (!s_qspi_dev) return;
++    uint8_t cmd = sleep ? 0x10 : 0x11;
++    gpio_set_level(LCD_CS, 0);
++    spi_transaction_ext_t t; memset(&t, 0, sizeof(t));
++    t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
++    t.base.cmd = 0x02; t.base.addr = (uint32_t)cmd << 8;
++    t.command_bits = 8; t.address_bits = 24;
++    spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t*)&t);
++    gpio_set_level(LCD_CS, 1);
++    if (!sleep) vTaskDelay(pdMS_TO_TICKS(120));
++}
++
++/* One ES8311 does both directions over a duplex I2S bus, MCLK from its pin. */
++static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
++{
++    i2s_chan_handle_t tx, rx;
++    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
++    chan_cfg.auto_clear = true;
++    ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &tx, &rx), TAG, "i2s channel");
++    const i2s_std_config_t std_cfg = {
++        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(MUSE_AUDIO_RATE),
++        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
++        .gpio_cfg = {
++            .mclk = I2S_MCK,
++            .bclk = I2S_BCLK,
++            .ws = I2S_WS,
++            .dout = I2S_DOUT,
++            .din = I2S_DIN,
++        },
++    };
++    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &std_cfg), TAG, "i2s tx");
++    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &std_cfg), TAG, "i2s rx");
++    ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), TAG, "i2s tx on");
++    ESP_RETURN_ON_ERROR(i2s_channel_enable(rx), TAG, "i2s rx on");
++
++    audio_codec_i2s_cfg_t i2s_cfg = { .port = I2S_NUM_0, .rx_handle = rx, .tx_handle = tx };
++    const audio_codec_data_if_t *data_if = audio_codec_new_i2s_data(&i2s_cfg);
++    audio_codec_i2c_cfg_t i2c_cfg = { .port = I2C_NUM_0, .addr = ES8311_ADDR, .bus_handle = s_i2c };
++    const audio_codec_ctrl_if_t *ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg);
++    const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
++    ESP_RETURN_ON_FALSE(data_if && ctrl_if && gpio_if, ESP_ERR_NO_MEM, TAG, "codec interfaces");
++
++    es8311_codec_cfg_t es_cfg = {
++        .ctrl_if = ctrl_if,
++        .gpio_if = gpio_if,
++        .codec_mode = ESP_CODEC_DEV_WORK_MODE_BOTH,
++        .pa_pin = PA_EN,
++        .pa_reverted = true,    /* Freenove enables the amp by driving GPIO1 LOW */
++        .use_mclk = true,
++        .hw_gain = { .pa_voltage = 5.0, .codec_dac_voltage = 3.3 },
++    };
++    const audio_codec_if_t *codec = es8311_codec_new(&es_cfg);
++    ESP_RETURN_ON_FALSE(codec, ESP_FAIL, TAG, "ES8311 not responding");
++
++    esp_codec_dev_cfg_t out_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = codec, .data_if = data_if };
++    esp_codec_dev_cfg_t in_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_IN, .codec_if = codec, .data_if = data_if };
++    *spk = esp_codec_dev_new(&out_cfg);
++    *mic = esp_codec_dev_new(&in_cfg);
++    return *spk && *mic ? ESP_OK : ESP_FAIL;
++}
++
++static unsigned poll_buttons(void)
++{
++    return muse_gpio_button_poll(&s_talk);
++}
++
++/* Battery voltage through a 1:1 divider on GPIO8 (Freenove Sketch_05.1). */
++static esp_err_t read_power(muse_power_t *out)
++{
++    int sum = 0;
++    for (int i = 0; i < 8; i++) {
++        int v;
++        ESP_RETURN_ON_ERROR(adc_oneshot_read(s_adc, BATT_ADC, &v), TAG, "adc read");
++        sum += v;
++    }
++    int mv = sum / 8 * 3300 * 2 / 4095;   /* uncalibrated counts */
++    int pct = (mv - 3300) * 100 / 900;
++    out->battery_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
++    out->battery_mv = mv;
++    out->charging = false;
++    out->usb = usb_serial_jtag_is_connected();
++    return ESP_OK;
++}
++
++static esp_err_t power_off(void)
++{
++    set_brightness(0);
++    /* Raw SPI: send display off (0x28) directly */
++    if (s_qspi_dev) {
++        gpio_set_level(LCD_CS, 0);
++        spi_transaction_ext_t t; memset(&t, 0, sizeof(t));
++        t.base.flags = SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR;
++        t.base.cmd = 0x02; t.base.addr = 0x28 << 8;
++        t.command_bits = 8; t.address_bits = 24;
++        spi_device_polling_transmit(s_qspi_dev, (spi_transaction_t*)&t);
++        gpio_set_level(LCD_CS, 1);
++    }
++    while (gpio_get_level(TALK_GPIO) == 0) {
++        vTaskDelay(pdMS_TO_TICKS(20));
++    }
++    ESP_RETURN_ON_ERROR(esp_sleep_enable_ext0_wakeup(TALK_GPIO, 0), TAG, "wake button");
++    esp_deep_sleep_start();
++    return ESP_FAIL;
++}
++
++static const muse_board_t s_board = {
++    .name = "Freenove FNK0104N",
++    .width = LCD_H_RES,
++    .height = LCD_V_RES,
++    .round = false,
++    .touch = true,
++    .diagonal_in = 3.5f,
++    .talk_button = "boot",
++    .talk_hint = { LV_ALIGN_TOP_LEFT, 8, 8 },
++    .frame_ms = 40,
++    .init = init,
++    .display_start = display_start,
++    .display_lock = display_lock,
++    .display_unlock = esp_lv_adapter_unlock,
++    .set_brightness = set_brightness,
++    .panel_sleep = panel_sleep,
++    .audio_init = audio_init,
++    .mic_slot = 0,              /* one mic, on the left slot */
++    .poll_buttons = poll_buttons,
++    .read_power = read_power,
++    .power_off = power_off,
++};
++
++/* Home Link's app_main starts Muse with this board (main/main.c). */
++const muse_board_t *muse_board_get(void)
++{
++    return &s_board;
++}
+diff --git a/esp32/components/muse/idf_component.yml b/esp32/components/muse/idf_component.yml
+index 82c4746..45e7ea0 100644
+--- a/esp32/components/muse/idf_component.yml
++++ b/esp32/components/muse/idf_component.yml
+@@ -69,7 +69,7 @@ dependencies:
+   espressif/esp_lvgl_adapter:
+     version: "0.6.4"
+     rules:
+-      - if: "$CONFIG{MUSE_BOARD_ID} in [\"dfrobot_unihiker_k10\", \"ostb_echoear_2st\", \"waveshare_s3_175c\", \"waveshare_s3_175\", \"waveshare_s3_18\", \"waveshare_s3_216\", \"waveshare_s3_206\", \"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_143\", \"waveshare_s3_146\", \"lilygo_s3_amoled_175\", \"aipi\", \"atk_dnesp32s3_box\", \"atk_dnesp32s3_box2\", \"m5stack_cardputer_adv\", \"m5stack_atoms3\", \"sensecap_watcher\", \"m5stack_sticks3\", \"crowpanel_advance_43\", \"m5stack_stickc_plus2\", \"m5stack_stopwatch\", \"m5stack_triviapod\", \"seeed_xiao_s3_147\", \"fnk0104b\", \"vn_s3_183\", \"ai_passport\", \"waveshare_s3_lcd128\", \"spotpear_esp32_ai_128\", \"esp_mosaico\", \"waveshare_p4_lcd35\", \"deotaland_rorolee\", \"waveshare_s3_lcd19\", \"waveshare_s3_143c\", \"viewe_smartring_plus\", \"waveshare_s3_lcd_35\"]"
++      - if: "$CONFIG{MUSE_BOARD_ID} in [\"dfrobot_unihiker_k10\", \"ostb_echoear_2st\", \"waveshare_s3_175c\", \"waveshare_s3_175\", \"waveshare_s3_18\", \"waveshare_s3_216\", \"waveshare_s3_206\", \"waveshare_s3_185b\", \"waveshare_s3_185c\", \"waveshare_s3_143\", \"waveshare_s3_146\", \"lilygo_s3_amoled_175\", \"aipi\", \"atk_dnesp32s3_box\", \"atk_dnesp32s3_box2\", \"m5stack_cardputer_adv\", \"m5stack_atoms3\", \"sensecap_watcher\", \"m5stack_sticks3\", \"crowpanel_advance_43\", \"m5stack_stickc_plus2\", \"m5stack_stopwatch\", \"m5stack_triviapod\", \"seeed_xiao_s3_147\", \"fnk0104b\", \"freenove_fnk0104n\", \"vn_s3_183\", \"ai_passport\", \"waveshare_s3_lcd128\", \"spotpear_esp32_ai_128\", \"esp_mosaico\", \"waveshare_p4_lcd35\", \"deotaland_rorolee\", \"waveshare_s3_lcd19\", \"waveshare_s3_143c\", \"viewe_smartring_plus\", \"waveshare_s3_lcd_35\"]"
+   espressif/esp_lcd_ili9341:
+     version: "^2.1.0"
+     rules:
+diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voice.c
+index b0d9713..e387fcf 100644
+--- a/esp32/components/muse/muse_voice.c
++++ b/esp32/components/muse/muse_voice.c
+@@ -1418,6 +1418,10 @@ static bool can_record(void)
+ 
+ typedef struct {
+     bool ptt, held, live, hung_up, server_hold, awaiting;
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    bool wake_started;
++    uint32_t wake_disables;
++#endif
+     unsigned press;
+     uint32_t input_epoch;
+     int64_t give_up, release_until;
+@@ -1440,6 +1444,9 @@ static void finish_release(call_ui_t *c)
+ static void call_input(call_ui_t *c)
+ {
+     muse_input_event_t ev;
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    if (c->wake_started && !muse_wakeword_turn_wanted(c->wake_disables)) c->hung_up = true;
++#endif
+     if (c->input_epoch != muse_input_call_epoch()) c->hung_up = true;
+     while (xQueueReceive(s_queue, &ev, 0) == pdTRUE) {
+         muse_state_poke();
+@@ -1503,18 +1510,31 @@ static void run_call(bool ptt, size_t waking_chunks)
+     static int16_t out[MUSE_AUDIO_CHUNK];
+     static const int16_t silence[MUSE_AUDIO_CHUNK];
+     char text[96] = "";
+-    call_ui_t c = { .ptt = ptt, .held = ptt, .input_epoch = s_press_input_epoch };
++    call_ui_t c = { .ptt = ptt, .held = ptt, .input_epoch = s_press_input_epoch,
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++                   .wake_started = s_press_synthetic, .wake_disables = s_press_disables,
++#endif
++                 };
+     muse_vc_gate_init(&c.gate, false, ptt ? 0 : CALL_TAIL_US);
+     bool ended = false;
+     atomic_store(&s_ptt_call, ptt);
+     call_view(MUSE_VOICE_VIEW_CONNECTING);
+     muse_input_clear_call_pending(s_press_mark);
+-    if (atomic_load(&s_shutdown) || c.input_epoch != muse_input_call_epoch()) {
++    if (atomic_load(&s_shutdown) || c.input_epoch != muse_input_call_epoch()
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++        || (c.wake_started && !muse_wakeword_turn_wanted(c.wake_disables))
++#endif
++        ) {
+         atomic_store(&s_call_view, MUSE_VOICE_VIEW_NONE);
+         atomic_store(&s_ptt_call, false);
++        muse_wakeword_set_call_active(false);
+         if (!atomic_load(&s_shutdown)) go_idle("INPUT LOST - PRESS AGAIN");
+         return;
+     }
++    muse_wakeword_set_call_active(true);
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    muse_voice_seed_preroll(NULL, 0);   /* wake phrase and idle history are never call audio */
++#endif
+     muse_wakeword_set_ptt_turn(true);   /* a call pauses the runner like a recorded turn */
+     muse_state_set_level(0);
+     muse_state_set_progress(0);
+@@ -1536,7 +1556,13 @@ static void run_call(bool ptt, size_t waking_chunks)
+         call_input(&c);
+         unsigned press = c.press;
+         bool capture_window = c.held || c.release_until;
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++        bool capture_live = c.live;   /* a wake call never forwards a read begun before admission */
++#endif
+         bool captured = muse_audio_read(s_chunk, MUSE_AUDIO_CHUNK) == ESP_OK;
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++        if (c.wake_started && !capture_live) captured = false;
++#endif
+         call_input(&c);   /* UP permits the last syllable; DOWN invalidates this read */
+         int64_t now = esp_timer_get_time();
+         muse_voice_call_ev_t ev;
+@@ -1690,6 +1716,7 @@ static void run_call(bool ptt, size_t waking_chunks)
+     }
+     muse_audio_write(silence, MUSE_AUDIO_CHUNK);
+     muse_wakeword_set_ptt_turn(false);
++    muse_wakeword_set_call_active(false);
+ #if CONFIG_MUSE_VOICE_SOFTWARE_AEC
+     muse_aec_stop(aec);
+ #endif
+@@ -1717,8 +1744,8 @@ static void voice_task(void *arg)
+     muse_audio_selftest();
+     for (;;) {
+         bool wake = false;
+-        /* This press came from the wake word glue. One that interrupted a
+-         * reply (pending_down) keeps that: it is a voice note, not a call. */
++        /* Preserve a wake word edge that interrupted a reply: the opt-in
++         * route below decides note or call, never a physical PTT gesture. */
+         bool synthetic = pending_down && s_press_synthetic;
+         if (!pending_down) {
+             muse_input_event_t ev;
+@@ -1847,8 +1874,26 @@ static void voice_task(void *arg)
+             continue;
+         }
+         muse_wifi_power(MUSE_WIFI_FULL);
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++        if (synthetic) {
++            pending_down = false;
++            muse_input_clear_call_pending(s_press_mark);
++            bool claimed = muse_wakeword_claim_call(s_press_disables, s_press_input_epoch);
++            muse_voice_seed_preroll(NULL, 0);
++            pre_reset();
++            if (!claimed) continue;   /* disabled, duplicate, or stale input: no call and no note */
++            if (muse_voice_call_ready()) run_call(false, 0);
++            else {
++                muse_wakeword_set_call_active(false);
++                if (!muse_wifi_connected()) muse_wifi_apply();
++                go_idle(not_ready_reason());
++            }
++            pre_reset();
++            continue;
++        }
++#endif
+ #if CONFIG_MUSE_REALTIME_VOICE
+-        if (ptt && !synthetic) {   /* a wake word turn is a voice note, not a call */
++        if (ptt && !synthetic) {   /* only physical gestures select PTT calls */
+             pending_down = false;
+             if (muse_voice_call_ready()) run_call(true, wake ? s_pre_fill : 0);
+             else {
+diff --git a/esp32/components/muse/muse_wakeword_glue.c b/esp32/components/muse/muse_wakeword_glue.c
+index 82f6674..8c4afa6 100644
+--- a/esp32/components/muse/muse_wakeword_glue.c
++++ b/esp32/components/muse/muse_wakeword_glue.c
+@@ -108,6 +108,66 @@ static bool s_up_owed;   /* wake task only: a synthetic release the full queue r
+ static int64_t s_armed_us;   /* wake task only: when the waiting wake was heard */
+ static volatile bool s_turn_end_req;   /* muse_voice ended the hands-free turn itself */
+ 
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++/* Only the official runner's WAKE event may create PENDING. The voice task
++ * consumes it with a CAS, so duplicate/late synthetic edges cannot create
++ * another call. The disable generation also advances when a call ends. */
++enum { WAKE_CALL_IDLE, WAKE_CALL_PENDING, WAKE_CALL_ACTIVE };
++static atomic_uint s_wake_call;
++static atomic_bool s_call_reset;
++static atomic_bool s_call_rearming;   /* wake task writes, taps/status read */
++static int64_t s_call_rearm_until;     /* wake task only */
++static uint32_t s_call_wakes, s_call_cancels;   /* wake task only */
++static uint32_t s_detect_gen;   /* disable generation before this chunk's inference */
++#define WAKE_CALL_REARM_US (2LL * 1000000)   /* discard the speaker tail; the model stays unchanged */
++
++static bool call_blocks_wake(void)
++{
++    return atomic_load(&s_wake_call) != WAKE_CALL_IDLE || s_call_rearming || atomic_load(&s_call_reset);
++}
++
++void muse_wakeword_set_call_active(bool active)
++{
++    if (!s_started) return;
++    unsigned next = active ? WAKE_CALL_ACTIVE : WAKE_CALL_IDLE;
++    unsigned was = atomic_exchange(&s_wake_call, next);
++    if (was != next) {
++        /* A physical call can supersede a queued wake. Closing either kind
++         * invalidates that wake's queued DOWN/UP even after listening resumes. */
++        atomic_fetch_add(&s_disables, 1);
++        atomic_store(&s_call_reset, true);
++    }
++    atomic_store(&s_backlog_owed, false);
++}
++
++bool muse_wakeword_claim_call(uint32_t disables, uint32_t input_epoch)
++{
++    if (!s_started || atomic_load(&s_disables) != disables) return false;
++    if (!s_enabled || input_epoch != muse_input_call_epoch()) {
++        unsigned pending = WAKE_CALL_PENDING;
++        if (atomic_compare_exchange_strong(&s_wake_call, &pending, WAKE_CALL_IDLE)) {
++            atomic_fetch_add(&s_disables, 1);
++            atomic_store(&s_call_reset, true);
++        }
++        return false;
++    }
++    unsigned pending = WAKE_CALL_PENDING;
++    if (!atomic_compare_exchange_strong(&s_wake_call, &pending, WAKE_CALL_ACTIVE)) return false;
++    atomic_store(&s_backlog_owed, false);
++    atomic_store(&s_call_reset, true);
++    /* Do not change disables here: a wake-started call keeps checking this
++     * generation, so disabling listening also cancels that call. */
++    return true;
++}
++#else
++static bool call_blocks_wake(void) { return false; }
++#endif
++
++static bool runner_suppressed(void)
++{
++    return s_applied_playback || s_applied_ptt_turn || call_blocks_wake();
++}
++
+ const char *muse_wakeword_runner_kind(void)
+ {
+     return "executorch";
+@@ -132,7 +192,7 @@ bool muse_wakeword_listening(void)
+      * so nothing more is heard, and wakeword.disable's reply and the
+      * indicator must not say listening. On only once applied. */
+     return s_started && s_enabled && s_applied_enabled && s_runner_ok && !s_applied_playback &&
+-           !s_applied_ptt_turn && !muse_voice_resting();
++           !s_applied_ptt_turn && !call_blocks_wake() && !muse_voice_resting();
+ }
+ 
+ void muse_wakeword_set_ptt_turn(bool active)
+@@ -145,7 +205,7 @@ void muse_wakeword_set_ptt_turn(bool active)
+ 
+ void muse_wakeword_on_audio(const int16_t *pcm, size_t frames)
+ {
+-    if (!s_started || !s_applied_enabled) {
++    if (!s_started || !s_applied_enabled || call_blocks_wake()) {
+         return;   /* one branch while off: keep the tap cheap */
+     }
+     if (frames != MUSE_AUDIO_CHUNK) {
+@@ -194,6 +254,15 @@ void muse_wakeword_turn_ended(void)
+         return;
+     }
+     s_turn_end_req = true;   /* applied by the wake task */
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    /* A button note or another operation consumed the pending wake's edge.
++     * Never let it linger and become a call after that operation completes. */
++    unsigned pending = WAKE_CALL_PENDING;
++    if (atomic_compare_exchange_strong(&s_wake_call, &pending, WAKE_CALL_IDLE)) {
++        atomic_fetch_add(&s_disables, 1);
++        atomic_store(&s_call_reset, true);
++    }
++#endif
+ }
+ 
+ void muse_wakeword_set_playback(bool on)
+@@ -221,6 +290,12 @@ void muse_wakeword_set_enabled(bool on)
+     s_enabled = on;
+     if (!on) {
+         atomic_fetch_add(&s_disables, 1);
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++        unsigned pending = WAKE_CALL_PENDING;
++        if (atomic_compare_exchange_strong(&s_wake_call, &pending, WAKE_CALL_IDLE)) {
++            atomic_store(&s_call_reset, true);
++        }
++#endif
+     }
+     /* A voice task resting asleep on battery re-checks now rather than at
+      * its 60 s backstop: listening keeps the codecs on. */
+@@ -245,6 +320,33 @@ static bool post_ptt(muse_ptt_t type)
+ /* One core tick and everything its actions mean for the device. */
+ static void tick(const muse_wakeword_input_t *in)
+ {
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    /* A verified neural wake starts a call without the voice-note energy
++     * gate (which is not calibrated for every board). No seed or backlog is
++     * handed off: the user waits for LISTENING and speaks after admission. */
++    if (in->event == WW_EVENT_WAKE) {
++        if (!in->enabled || !s_enabled || in->playback || s_playback || s_ptt_turn || in->ptt_down ||
++            atomic_load(&s_pending_down) || s_detect_gen != atomic_load(&s_disables) || call_blocks_wake()) return;
++        unsigned idle = WAKE_CALL_IDLE;
++        if (!atomic_compare_exchange_strong(&s_wake_call, &idle, WAKE_CALL_PENDING)) return;
++        s_arm_gen = s_detect_gen;
++        atomic_store(&s_backlog_owed, false);
++        atomic_store(&s_call_reset, true);
++        s_call_wakes++;
++        /* Opt-out can race inference: the voice task checks this generation
++         * again before it opens anything. No synthetic release is posted. */
++        muse_state_set_asleep(false);
++        if (post_ptt(MUSE_PTT_DOWN)) {
++            /* The consuming voice task owns captions: it may already have
++             * rejected admission or reached LISTENING by the time we return. */
++            ESP_LOGI(TAG, "wake heard (runner=%s), requesting live call", muse_wakeword_runner_kind());
++        } else {
++            s_call_cancels++;
++            muse_wakeword_set_call_active(false);
++        }
++    }
++    return;
++#endif
+     /* A release the full queue refused goes first: without it the turn
+      * it ends would record to its 15 s cap. */
+     if (s_up_owed && post_ptt(MUSE_PTT_UP)) {
+@@ -328,6 +430,22 @@ static void tick(const muse_wakeword_input_t *in)
+  * those objects are mutated, so no other task can race them. */
+ static void apply_requests(void)
+ {
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    if (atomic_exchange(&s_call_reset, false)) {
++        /* The wake task owns the tap reader and runner. Drain rather than
++         * resetting the writer's index while a tap might be in flight. */
++        muse_ww_chunk_t discarded;
++        while (xStreamBufferReceive(s_tap, &discarded, ITEM_BYTES, 0) == ITEM_BYTES) {}
++        s_have_seq = false;
++        s_up_owed = false;
++        atomic_store(&s_backlog_owed, false);
++        muse_ww_ring_clear(&s_pre);
++        ww_runner_reset(s_runner);
++        s_call_rearming = atomic_load(&s_wake_call) == WAKE_CALL_IDLE;
++        s_call_rearm_until = s_call_rearming ? esp_timer_get_time() + WAKE_CALL_REARM_US : 0;
++    }
++    if (s_call_rearming && esp_timer_get_time() >= s_call_rearm_until) s_call_rearming = false;
++#endif
+     if (s_enabled != s_applied_enabled) {
+         bool on = s_enabled;
+         if (on) {
+@@ -367,7 +485,7 @@ static void apply_requests(void)
+     }
+     if (s_playback != s_applied_playback) {
+         s_applied_playback = s_playback;
+-        ww_runner_set_suppressed(s_runner, s_applied_playback || s_applied_ptt_turn);
++        ww_runner_set_suppressed(s_runner, runner_suppressed());
+         muse_ww_ring_clear(&s_pre);   /* Muse's own output is never pre-roll */
+         if (!s_applied_playback) {
+             ww_runner_reset(s_runner);   /* no stale model state across turns */
+@@ -376,18 +494,26 @@ static void apply_requests(void)
+     if (s_ptt_turn != s_applied_ptt_turn) {
+         bool turned_off = s_applied_ptt_turn && !s_ptt_turn;
+         s_applied_ptt_turn = s_ptt_turn;
+-        ww_runner_set_suppressed(s_runner, s_applied_playback || s_applied_ptt_turn);
++        ww_runner_set_suppressed(s_runner, runner_suppressed());
+         if (turned_off) {
+             muse_ww_ring_clear(&s_pre);
+             ww_runner_reset(s_runner);
+         }
+     }
++    ww_runner_set_suppressed(s_runner, runner_suppressed());
+ }
+ 
+ static void snapshot_status(void)
+ {
+     s_stats_snap = muse_wakeword_core_stats(&s_core);
+     s_state_snap = (int)muse_wakeword_core_state(&s_core);
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    s_stats_snap.wakes = s_call_wakes;
++    s_stats_snap.cancels = s_call_cancels;
++    unsigned call = atomic_load(&s_wake_call);
++    s_state_snap = call == WAKE_CALL_PENDING ? MUSE_WW_ARMED :
++                   call == WAKE_CALL_ACTIVE ? MUSE_WW_CAPTURING : MUSE_WW_IDLE;
++#endif
+     bool ok = ww_runner_ok(s_runner);
+     if (ok != s_runner_ok) {
+         if (ok) {
+@@ -404,12 +530,15 @@ static muse_wakeword_input_t next_input(const int16_t *pcm)
+     /* One suppression gate for the core: own-voice playback and a
+      * physical turn both mean "discard wakes". Runner listening and
+      * suppression were applied with the transitions above. */
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    s_detect_gen = atomic_load(&s_disables);
++#endif
+     muse_wakeword_input_t in = {
+         .voiced = muse_wakeword_energy_voiced(pcm, MUSE_AUDIO_CHUNK, MUSE_WAKEWORD_ENERGY_RMS_DEFAULT),
+         /* Read and clear at once: a press noted in between must not be lost. */
+         .ptt_down = atomic_exchange(&s_pending_down, false),
+         .ptt_up = atomic_exchange(&s_pending_up, false),
+-        .playback = s_applied_playback || s_applied_ptt_turn,
++        .playback = runner_suppressed(),
+         .enabled = s_applied_enabled,
+     };
+     in.event = ww_runner_feed(s_runner, pcm, MUSE_AUDIO_CHUNK);
+diff --git a/esp32/components/muse/muse_wakeword_glue.h b/esp32/components/muse/muse_wakeword_glue.h
+index 7392e47..997b1c9 100644
+--- a/esp32/components/muse/muse_wakeword_glue.h
++++ b/esp32/components/muse/muse_wakeword_glue.h
+@@ -87,6 +87,19 @@ void muse_wakeword_set_playback(bool on);
+  * muse_voice's own pre_reset() after a turn. */
+ void muse_wakeword_set_ptt_turn(bool active);
+ 
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++/* Consume one queued neural wake, once, after checking its disable and
++ * physical-input generations. A rejected/stale event never opens a call. */
++bool muse_wakeword_claim_call(uint32_t disables, uint32_t input_epoch);
++/* Voice task only: pause detection for every live call, discard any pending
++ * wake-note audio, and invalidate queued synthetic edges when the call ends. */
++void muse_wakeword_set_call_active(bool active);
++#else
++static inline bool muse_wakeword_claim_call(uint32_t disables, uint32_t input_epoch)
++{ (void)disables; (void)input_epoch; return false; }
++static inline void muse_wakeword_set_call_active(bool active) { (void)active; }
++#endif
++
+ /* Voice task only, once per hands-free turn, before anything of it goes:
+  * the chunks it had already tapped past the seed's end when the wake task
+  * seeded the turn (the wake task can trail by up to a tap's worth), oldest
+@@ -126,6 +139,9 @@ static inline bool muse_wakeword_turn_wanted(uint32_t disables) { (void)disables
+ static inline bool muse_wakeword_listening(void) { return false; }
+ static inline void muse_wakeword_set_playback(bool on) { (void)on; }
+ static inline void muse_wakeword_set_ptt_turn(bool active) { (void)active; }
++static inline bool muse_wakeword_claim_call(uint32_t disables, uint32_t input_epoch)
++{ (void)disables; (void)input_epoch; return false; }
++static inline void muse_wakeword_set_call_active(bool active) { (void)active; }
+ static inline void muse_wakeword_turn_ended(void) {}
+ static inline const char *muse_wakeword_runner_kind(void) { return "off"; }
+ static inline void muse_wakeword_status(muse_wakeword_status_t *out)
+diff --git a/esp32/devices/guides/freenove-fnk0104n.md b/esp32/devices/guides/freenove-fnk0104n.md
+new file mode 100644
+index 0000000..9c3a275
+--- /dev/null
++++ b/esp32/devices/guides/freenove-fnk0104n.md
+@@ -0,0 +1,53 @@
++<!--
++Copyright (c) Meta Platforms, Inc. and affiliates.
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++    http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++-->
++# Freenove FNK0104N
++
++An ESP32-S3 Muse Gadget with a 3.5-inch portrait touch screen, one onboard
++microphone and a speaker. It shows Muse's avatar, connection state and
++conversation captions. Muse uses the commands the gadget lists.
++
++## What it can do
++
++- Send voice notes to Muse and show replies on its screen.
++- With live calls enabled, keep a spoken conversation open between turns.
++  The screen shows when it is listening, working or speaking.
++- With wake-to-call configured and listening enabled, "Hey Muse" starts a
++  live call. Wait for Listening before speaking.
++- Display images if it lists `display.*` commands. An image replaces the
++  usual screen; use `display.show_animation` to bring the avatar back.
++- Bridge to the home network if it lists `device.discover`; scans may take
++  up to about 90 seconds, so use the last result before starting another.
++
++## Controls
++
++- BOOT is the talk button. With live calls enabled, tap to call and press
++  again to hang up. Holding still records a voice note, sent on release.
++- The touch screen opens settings, including volume, microphone gain and
++  sleep options.
++
++## Recovery
++
++- If it stops responding, press RESET or turn it off and on.
++- Settings > Reset pairing forgets its connection setup.
++
++## Limits
++
++- Calls require a working connection to Muse and end at their idle or
++  duration limit.
++- The default call mode takes turns: the microphone closes while Muse is
++  speaking and briefly after it finishes.
++- This board has no verified acoustic echo cancellation or camera support.
++- It offers only its advertised commands, not a shell.
+diff --git a/esp32/devices/sdkconfig.muse-freenove-fnk0104n b/esp32/devices/sdkconfig.muse-freenove-fnk0104n
+new file mode 100644
+index 0000000..ff8ad24
+--- /dev/null
++++ b/esp32/devices/sdkconfig.muse-freenove-fnk0104n
+@@ -0,0 +1,59 @@
++# Copyright (c) Meta Platforms, Inc. and affiliates.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# Freenove FNK0104N: ESP32-S3, 16 MB flash and 8 MB octal PSRAM,
++# 3.5-inch 320x480 ST77922 QSPI touch LCD, ES8311 speaker and one mic.
++# Native USB Serial/JTAG (303a:1001); BOOT on GPIO0.
++# Source: https://github.com/Freenove/Freenove_ESP32_S3_Display
++# FNK0104N's ST77922.cpp / ST77922_Touch.cpp and the proven custom board
++# driver supply its own display, touch and audio pins; FNK0104B differs.
++# Load after sdkconfig.defaults and devices/sdkconfig.muse, with IDF v6.0.3.
++CONFIG_IDF_TARGET="esp32s3"
++CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-freenove-fnk0104n"
++CONFIG_MUSE_DEVICE_MODEL_NAME="Freenove FNK0104N"
++CONFIG_MUSE_DEVICE_GUIDE="devices/guides/freenove-fnk0104n.md"
++CONFIG_MUSE_BOARD_FREENOVE_FNK0104N=y
++CONFIG_HOMEHUB_BUTTON_GPIO=0
++CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
++CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
++CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
++CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
++CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
++
++# Keep the installed dual-OTA geometry and the existing TinyVoca model
++# partition for rollback. This profile has no apps/files partitions.
++CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_muse_freenove_fnk0104n.csv"
++CONFIG_PARTITION_TABLE_OFFSET=0x10000
++CONFIG_MUSE_WASM_APPS=n
++
++# PSRAM configuration from the working board, with the IDF v6 stack option.
++CONFIG_SPIRAM=y
++CONFIG_SPIRAM_MODE_OCT=y
++CONFIG_SPIRAM_SPEED_80M=y
++CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
++CONFIG_SPIRAM_RODATA=y
++CONFIG_SPIRAM_XIP_FROM_PSRAM=y
++CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
++CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
++CONFIG_ESP32S3_DATA_CACHE_64KB=y
++CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
++CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=2
++CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
++CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
++CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
++# CONFIG_SPIRAM_IGNORE_NOTFOUND is not set
++CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
++
++# Stored volume and mic gain take precedence; retain NVS during migration.
++CONFIG_MUSE_DEFAULT_VOLUME=70
+diff --git a/esp32/devices/sdkconfig.muse-freenove-live-call b/esp32/devices/sdkconfig.muse-freenove-live-call
+new file mode 100644
+index 0000000..8748e6b
+--- /dev/null
++++ b/esp32/devices/sdkconfig.muse-freenove-live-call
+@@ -0,0 +1,17 @@
++# FNK0104N Hey Muse live conversation profile. Load after its board overlay
++# and the official devices/sdkconfig.muse-wakeword memory/runtime settings.
++CONFIG_MUSE_REALTIME_VOICE=y
++CONFIG_MUSE_WAKEWORD_START_CALL=y
++CONFIG_MUSE_REALTIME_VOICE_APP_ID="hatch-web"
++CONFIG_MUSE_REALTIME_VOICE_IDLE_S=45
++CONFIG_MUSE_REALTIME_VOICE_MAX_S=900
++# CONFIG_MUSE_REALTIME_VOICE_GREETING is not set
++# CONFIG_MUSE_VOICE_SOFTWARE_AEC is not set
++# CONFIG_MUSE_AVATAR_SYNC is not set
++# CONFIG_MUSE_WASM_APPS is not set
++
++# This remains a reversible app-only update on the already-paired device.
++# CONFIG_SECURE_BOOT is not set
++# CONFIG_SECURE_FLASH_ENC_ENABLED is not set
++# CONFIG_HOMEHUB_NVS_ENCRYPTION is not set
++# CONFIG_HOMEHUB_PAIRING_EFUSE_AUTH is not set
+diff --git a/esp32/docs/freenove-hey-muse-live.md b/esp32/docs/freenove-hey-muse-live.md
+new file mode 100644
+index 0000000..3e7625f
+--- /dev/null
++++ b/esp32/docs/freenove-hey-muse-live.md
+@@ -0,0 +1,221 @@
++<!--
++Copyright (c) Meta Platforms, Inc. and affiliates.
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++    http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++-->
++
++# Freenove FNK0104N: Hey Muse and live conversation
++
++This integration starts from Muse Gadget SDK upstream commit
++[`fbfe3b0f717f7f468d0a94aa370ea0ca1a94ebfe`](https://github.com/facebookincubator/muse-gadget-sdk/commit/fbfe3b0f717f7f468d0a94aa370ea0ca1a94ebfe).
++It adds the existing FNK0104N board driver and a bridge from the official
++"Hey Muse" detector to Muse's live-call implementation. The upstream commit
++alone does not contain these local integration changes.
++
++**Deployed and smoke-tested on the paired FNK0104N on 2026-11-24.** The
++board boots, the Muse service admits native calls, a synthetic Hey Muse trial
++starts a call, explicit hang-up is confirmed, and official wake listening
++persists across reboot. These checks
++do not establish wake accuracy in the room or perceived microphone and
++speaker quality; controlled acoustic trials remain necessary.
++
++## Hardware and source boundaries
++
++The target is the FNK0104N with ESP32-S3, 16 MB flash, 8 MB octal PSRAM,
++320├ù480 ST77922 QSPI touch display, ES8311 speaker and one onboard microphone.
++Its native USB Serial/JTAG interface is `303a:1001`. The FNK0104B has different
++pins and must not be selected for this device.
++
++- `components/muse/boards/board_freenove_fnk0104n.c` retains the working
++  custom driver's panel, touch and audio paths.
++- `components/muse_wakeword` supplies the official detector/model.
++- `muse_wakeword_glue.c` and `muse_voice.c` connect an accepted wake to a
++  live call, suspend wake detection during the call, and rearm afterward.
++- `muse_voice_call.cpp` and `muse_voice_call_core.c` handle the live-call
++  protocol, incoming audio and call lifecycle.
++
++## Reproducible build
++
++Use **ESP-IDF v6.0.3**, activated through that installation's `export.sh`.
++Build from `esp32/` in a separate build directory. Do not copy the previous
++firmware's complete generated `sdkconfig`: newer memory and DMA-reserve
++settings must come from this SDK's defaults.
++
++The overlay order is significant:
++
++1. `sdkconfig.defaults`
++2. `devices/sdkconfig.muse`
++3. `devices/sdkconfig.muse-freenove-fnk0104n`
++4. `devices/sdkconfig.muse-wakeword`
++5. `devices/sdkconfig.muse-freenove-live-call`
++6. An absolute path to a private credential overlay, containing only the
++   locally required credential settings.
++
++Replace `ABSOLUTE_PRIVATE_CREDENTIAL_OVERLAY` below with that private path.
++Keep the path and its contents outside the committed source tree.
++
++```sh
++idf.py -B build-hey-muse-live \
++  -DIDF_TARGET=esp32s3 \
++  -DSDKCONFIG=build-hey-muse-live/sdkconfig \
++  -DSDKCONFIG_DEFAULTS='sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-freenove-fnk0104n;devices/sdkconfig.muse-wakeword;devices/sdkconfig.muse-freenove-live-call;ABSOLUTE_PRIVATE_CREDENTIAL_OVERLAY' \
++  build
++```
++
++The board alias is `fnk0104n`, mapping to `freenove-fnk0104n`. Its ordinary
++helper build does not add the live-call feature overlay; use the explicit
++command above for this profile. Reconfiguration of an existing build does
++not necessarily override values already in its generated `sdkconfig`.
++
++Check the generated configuration for the selected FNK0104N board,
++`MUSE_WAKEWORD_ENABLE=y`, `MUSE_REALTIME_VOICE=y` and
++`MUSE_WAKEWORD_START_CALL=y`. Confirm the signed application fits a 4 MB OTA
++slot and that the build uses the retained partition table below.
++
++Never commit credential overlays, generated configurations, private recordings,
++private wake templates, firmware binaries or build logs containing secrets.
++
++## Preserve the installed layout
++
++The partition table stays at **`0x10000`**. The board overlay selects
++`partitions_muse_freenove_fnk0104n.csv`:
++
++| Partition | Offset | Size |
++|---|---:|---:|
++| `nvs` | `0x11000` | 48 KB |
++| `otadata` | `0x1d000` | 8 KB |
++| `phy_init` | `0x1f000` | 4 KB |
++| `ota_0` | `0x20000` | 4 MB |
++| `ota_1` | `0x420000` | 4 MB |
++| `prod_data` | `0x820000` | 4 KB |
++| `prod_bak` | `0x821000` | 4 KB |
++| `model` | `0x830000` | 5 MB |
++
++This is an **application-only update** of the already-paired board. Before
++writing, read back the active slot and retain backups of its application and
++OTA-selection data. Write the candidate to the selected inactive application
++slot, verify its bytes, and only then change the boot selection using the
++existing table offset and geometry. Confirm that the selected image boots
++and the control connection validates it. Keep a known-working image available
++in the other slot and retain its rollback procedure.
++
++Do not use an unreviewed whole-image flash command for this migration. Leave
++the bootloader, partition table, NVS and model region intact. Upstream's
++ordinary `partitions_muse.csv` places `apps` and `files` over the existing
++model area; this profile deliberately retains `model` and disables WASM apps.
++Do not erase flash, alter eFuses, or enable secure boot/flash encryption as
++part of this update.
++
++### Rollback of the verified device
++
++For this deployment, OTA0 holds the verified previous firmware and OTA1
++holds this candidate. Close any serial monitor, activate the same IDF
++installation, and run from `esp32/`:
++
++```sh
++PYTHONPATH="$IDF_PATH/components/partition_table" \
++python "$IDF_PATH/components/app_update/otatool.py" \
++  --port /dev/ttyACM0 --baud 460800 \
++  --partition-table-offset 0x10000 \
++  --partition-table-file build-hey-muse-live/partition_table/partition-table.bin \
++  switch_ota_partition --slot 0
++```
++
++This changes boot selection; it does not rewrite either application image.
++Confirm that the next boot loads `0x20000` and reconnects. This slot assignment
++is specific to the verified deployment; recheck it before using the command
++on another board or after later updates.
++
++## Using the profile
++
++Enable listening locally with **Sound > Wake word**. The persisted opt-in is
++also available over the local serial console as `>wake.on`; `>wake.off`
++disables it and `>wake` reports status. The full detector instructions are in
++[`components/muse_wakeword/README.md`](../components/muse_wakeword/README.md).
++
++1. Say **"Hey Muse"**, then wait for **LISTENING** before saying the request.
++   The wake phrase and idle pre-roll are not sent as call audio.
++2. Once the call is open, continue the conversation without repeating the
++   wake phrase for each turn.
++3. A short BOOT-button tap can start a call; pressing again hangs up.
++   Holding the button outside a call retains the voice-note behavior.
++
++The Freenove profile is **half duplex**: the microphone closes while Muse's
++reply is audible and for 300 ms afterward. Wait for listening before replying;
++speaking over the device is not supported by this profile. Software acoustic
++echo cancellation is disabled.
++
++The client ends a call after **45 seconds of inactivity** or a maximum of
++**900 seconds (15 minutes)**. Active speech and work are handled by the call
++lifecycle rather than treating every silent audio frame as idle. The service
++may apply its own limits. After a call ends, wake detection has a **two-second
++rearm interval** to discard the speaker tail before accepting another wake.
++This does not change the official wake model or prove a false-trigger rate.
++
++Live-call replies use audio returned by the Muse service. **TinyVoca is not in
++this new live-call audio path.** The older firmware and its model partition
++remain available for rollback; preserving the model does not mean the new
++call uses its previous voice. The service must admit calls using this paired
++device's credentials before the microphone opens.
++
++## Deployment findings
++
++See [the validation report](freenove-hey-muse-validation.md) for the
++reconciled host-test results, supported optional skips, and frozen code
++hashes: 1,670 test methods passed with no unresolved failures or errors.
++
++Validated on the physical FNK0104N on 2026-11-24:
++
++- ESP-IDF 6.0.3 completed the hardware build. The signed application is
++  2,363,392 bytes, leaving 43.7% of the 4 MB application slot free.
++- Application SHA-256:
++  `8b100b8fb514f34997f2cd6552bd8899b7149cd4a1256f802f42e788af527f77`.
++- The generated partition table exactly matches the installed table. Its
++  SHA-256 is `0a75c4b4ec5efedb309b43fa550d4953c291373ef3958e01fef56f82bab66114`.
++- The new app was written to OTA1 at `0x420000`, verified, then selected.
++  The bootloader loaded that slot, and the control connection validated it.
++- Display, 8 MB PSRAM, audio at 16 kHz, saved volume 77 and microphone gain
++  33 dB initialized. The official ExecuTorch runner loaded its 23,492-byte
++  model at the unchanged default cutoff of 0.22.
++- A button-started native call returned HTTP 200 and was admitted in
++  1,743 ms. An explicit hang-up was confirmed. The completed call reported
++  153 received audio frames played, zero dropped frames, zero bad-audio
++  frames, and zero bad protocol lines. Frame counters do not establish
++  perceived audio quality.
++- An espeak-ng synthetic "Hey Muse" phrase played through the test computer's built-in
++  speaker produced an official neural wake event on its first attempt. The
++  resulting native call was admitted in 1,557 ms. An unrelated sentence
++  played beforehand produced no wake event. Explicit hang-up was confirmed;
++  that call reported 154 played audio frames and zero dropped, bad-audio or
++  bad-protocol frames. This small bench check is not a false-trigger-rate or
++  natural-speech recognition measurement.
++- A separate 95-second observation recorded no wake events, audio tap drops
++  or panic. Room activity was not controlled.
++- `wake.on` persisted. The console reported enabled and listening, and a
++  subsequent boot loaded the saved opt-in. No panic was observed during
++  these smoke checks.
++- Current-firmware readback was verified before deployment. Its image stays
++  in OTA0 for rollback, SHA-256
++  `b9ff3d10d5ff63cad8bea34a62643b781e83d66852f52e8089a5ba0bedeeaf60`.
++  The previous OTA1 image, NVS, OTA metadata and partition table were also
++  backed up privately before writing.
++
++The pre-upgrade measurement was an 18-second telemetry observation, not a
++new microphone WAV recording. It recorded zero read errors. It cannot
++support a before/after listening-quality comparison.
++
++Still to validate with controlled speech: recognition of the user's own Hey
++Muse, a representative ordinary-speech/noise set, multiple conversational
++turns, perceived reply quality, and the physical 45-second idle/two-second
++rearm behavior.
++Keep transcripts, pairing data and private recordings out of this document.
+diff --git a/esp32/docs/freenove-hey-muse-validation.md b/esp32/docs/freenove-hey-muse-validation.md
+new file mode 100644
+index 0000000..44ec42f
+--- /dev/null
++++ b/esp32/docs/freenove-hey-muse-validation.md
+@@ -0,0 +1,142 @@
++<!--
++Copyright (c) Meta Platforms, Inc. and affiliates.
++
++Licensed under the Apache License, Version 2.0 (the "License");
++you may not use this file except in compliance with the License.
++You may obtain a copy of the License at
++
++    http://www.apache.org/licenses/LICENSE-2.0
++
++Unless required by applicable law or agreed to in writing, software
++distributed under the License is distributed on an "AS IS" BASIS,
++WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++See the License for the specific language governing permissions and
++limitations under the License.
++-->
++
++# Freenove FNK0104N: Hey Muse live-call validation
++
++Validated on 2026-11-24 against upstream
++`fbfe3b0f717f7f468d0a94aa370ea0ca1a94ebfe`, with the FNK0104N board port
++and opt-in `MUSE_WAKEWORD_START_CALL` integration.
++
++## Reconciled host-test result
++
++| Result | Distinct test methods |
++|---|---:|
++| Passed | 1,670 |
++| Supported optional skips | 17 |
++| Methods in the skipped host neural-runner class | 7 |
++| Current frozen-source inventory | 1,694 |
++| Unresolved failures or errors | 0 |
++
++The seven neural-runner methods belong to one class whose dependency check
++skips its class setup. Therefore unittest reports **18 skip records**: 17
++individual methods and one class. They are not counted as passing tests.
++
++These are reconciled results across the original full discovery, targeted
++retests of failed or dependency-skipped cases, and the final wake/call tests.
++Each method is counted once. The original discovery attempted 1,613 methods;
++subsequent runs covered methods previously blocked by class setup and the
++18 new wake/call methods added during integration. No broad rerun was needed.
++
++The final feature suites passed:
++
++| Suite | Result |
++|---|---:|
++| Wake-to-call glue, including flag-off behavior | 12 / 12 |
++| Voice/UI lifecycle | 80 / 80 |
++| Native live-call transport/state handling | 80 / 80 |
++| Model-independent wake-word tests | 32 / 32 |
++
++The voice/UI result includes all six added methods and the final change that
++discards microphone reads begun before call admission, including the loop
++pass receiving READY. The final voice/UI suite was rerun after that change.
++The unchanged native-call and model-independent suites do not compile or
++exercise that full-UI loop.
++
++Reviewed behaviors include one call per verified neural wake; duplicate and
++stale-event rejection; disable/re-enable during inference; physical-input
++generation changes; full-queue recovery; suppression during calls and
++playback; post-call rearming; no wake pre-roll handoff; and no voice-note
++fallback when a wake-started call cannot be admitted. The official neural
++model and its thresholds were not changed.
++
++### Host environment corrections
++
++The initial failures were resolved without changing firmware or test
++assertions:
++
++- CMake 3.31.6 and Ninja 1.11.1.1 were installed in scratch for existing host
++  fixtures. All three simulator source-selection cases then passed.
++- The existing pinned cJSON 1.7.19 source was supplied to fixtures that use
++  either `CJSON_SOURCE_DIR` or the ignored managed-component path.
++- The exact pinned FreeInk source,
++  `2c047df7792cedece1191503793f18f5d8f1c695`, resolved three blocked classes;
++  all 43 tests in those classes passed.
++- AddressSanitizer and UndefinedBehaviorSanitizer remained enabled.
++  LeakSanitizer was disabled because it terminates with a ptrace/runtime
++  incompatibility in this host environment. Leak detection is not claimed.
++- The existing Wi-Fi fixture's strict-C11 `strnlen` declaration failure was
++  reproduced on the pristine pinned upstream checkout. Its supported
++  `CC` option was set to `cc -D_POSIX_C_SOURCE=200809L`; both Wi-Fi fixture
++  tests passed with that host feature-test macro.
++
++### Supported skips retained
++
++| Missing optional local dependency | Skipped methods |
++|---|---:|
++| WASI/wasm32 compiler | 4 |
++| Mbed TLS / PSA Crypto / IDF HACL source for real-crypto fixtures | 3 |
++| Local IDF Kconfig environment for the all-board power-overlay check | 1 |
++| PySide6 and NumPy for viewer fixtures | 4 |
++| pyserial for the viewer PTY fixture | 1 |
++| Native LVGL source | 1 |
++| libvpx and libx264 encoders | 2 |
++| Pinned `ppk2-api==0.9.2` | 1 |
++| Host ExecuTorch, esp-nn and microfrontend registry components | 7 in one class |
++
++The missing local neural-runner dependencies do not describe the device
++build: its pinned dependencies compiled successfully, and the deployed
++ExecuTorch model ran on the board as described below.
++
++## Build and device verification
++
++The firmware built with **ESP-IDF 6.0.3**. The application is **2,363,392
++bytes**, leaving **43.7%** of its 4 MiB slot free. The generated partition
++binary matched the installed partition table exactly. Deployment wrote the
++application to OTA1, preserving the installed partition layout and pairing.
++
++Device checks completed on test computer:
++
++- Display and ES8311 audio initialized; the official ExecuTorch wake model
++  loaded successfully. The connection reached the normal OTA validation
++  point, and the device remained healthy through reboot.
++- A manual native call received HTTP 200 and became live in **1,743 ms**.
++  It played 153 audio frames with **zero dropped or bad frames**, and an
++  explicit hangup was confirmed.
++- Wake listening persisted through reboot. Neural inference remained
++  healthy through 500 logged inferences.
++- One synthetic spoken **"Hey Muse"** produced an official wake event and
++  opened a native call in **1,557 ms**. The call played 154 frames with
++  **zero dropped or bad frames**, and hangup was confirmed.
++- An unrelated spoken sentence presented before that positive test did not
++  trigger a wake. The final state was enabled and listening, with one wake
++  counted and zero wake input drops.
++
++This is a successful build, lifecycle, transport and basic acoustic smoke
++test. It does not establish a measured false-wake rate or verify recognition
++of the user's voice at different distances and noise levels. The user's
++next acoustic test should say "Hey Muse", wait for LISTENING, and then speak
++the request. With no call open, ordinary conversation should leave the
++device idle; follow-up speech during an open call is intentionally accepted.
++
++## Frozen code checked by the final feature suites
++
++| File | SHA-256 |
++|---|---|
++| `components/muse/muse_wakeword_glue.c` | `9e516b7645910b9c7f2078eb64344010d4e574c3eb4ed0fcd6b1b6728fc4b811` |
++| `components/muse/muse_voice.c` | `2f8cecaadd830f2184c68a209772836ab9882caed703de83674256376e051031` |
++
++No credentials, recorded user audio, private host logs, provisioning files
++or flash backups are included in this report.
+diff --git a/esp32/partitions_muse_freenove_fnk0104n.csv b/esp32/partitions_muse_freenove_fnk0104n.csv
+new file mode 100644
+index 0000000..8d48f71
+--- /dev/null
++++ b/esp32/partitions_muse_freenove_fnk0104n.csv
+@@ -0,0 +1,12 @@
++# FNK0104N installed layout. Keep all offsets for app-only upgrades and rollback.
++# The partition table is at 0x10000. The preserved model belongs to the
++# earlier TinyVoca firmware; no app/file filesystem may occupy its space.
++# Name,    Type, SubType, Offset,   Size,    Flags
++nvs,       data, nvs,     0x11000,  48K,
++otadata,   data, ota,     0x1d000,  8K,
++phy_init,  data, phy,     0x1f000,  4K,
++ota_0,     app,  ota_0,   0x20000,  4M,
++ota_1,     app,  ota_1,   0x420000, 4M,
++prod_data, data, 0x40,    0x820000, 4K,
++prod_bak,  data, 0x41,    0x821000, 4K,
++model,     data, 0x42,    0x830000, 5M,
+diff --git a/esp32/tests/muse_ptt_voice_harness.c b/esp32/tests/muse_ptt_voice_harness.c
+index 773a9d5..173b296 100644
+--- a/esp32/tests/muse_ptt_voice_harness.c
++++ b/esp32/tests/muse_ptt_voice_harness.c
+@@ -42,6 +42,25 @@ bool muse_wakeword_enabled(void) { return false; }
+ static bool turn_wanted=true;
+ static uint32_t wanted_disables;
+ bool muse_wakeword_turn_wanted(uint32_t disables) { return turn_wanted && disables==wanted_disables; }
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++static bool wake_call_pending, wake_call_active, disable_after_claim;
++static unsigned wake_call_claims;
++bool muse_wakeword_claim_call(uint32_t disables, uint32_t input_epoch)
++{
++    wake_call_claims++;
++    if (!wake_call_pending || !muse_wakeword_turn_wanted(disables) || input_epoch != muse_input_call_epoch()) return false;
++    wake_call_pending = false;
++    wake_call_active = true;
++    if (disable_after_claim) wanted_disables++;
++    return true;
++}
++void muse_wakeword_set_call_active(bool active)
++{
++    if (wake_call_active && !active) wanted_disables++;
++    wake_call_active = active;
++    wake_call_pending = false;
++}
++#endif
+ bool muse_wakeword_listening(void) { return false; }
+ void muse_wakeword_set_playback(bool on) { (void)on; }
+ void muse_wakeword_set_ptt_turn(bool active) { (void)active; }
+@@ -350,6 +369,22 @@ muse_voice_call_ev_t muse_voice_call_event(char *p,size_t n) {
+ #endif
+ 
+ esp_err_t muse_audio_read(int16_t *p,size_t n) {
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    if (scenario>=120 && scenario<=126) {
++        if (frame>20 && !muse_voice_in_call()) longjmp(finish,1);
++        ++frame; clock_us+=20000;
++        assert(frame<100);
++        if (scenario==123 && (frame==4 || frame==18)) {
++            muse_input_event_t stray={.type=MUSE_PTT_UP,.synthetic=true,.epoch=muse_input_call_epoch()};
++            xQueueSend(&queue,&stray,0);
++            stray.type=MUSE_PTT_DOWN;
++            xQueueSend(&queue,&stray,0);
++        }
++        if (scenario==124 && frame==5) wanted_disables++;
++        for (size_t i=0;i<n;i++) p[i]=(int16_t)(100+frame);
++        return ESP_OK;
++    }
++#endif
+     if(VOICE_LOOP) {
+         /* Stop after the actual outer voice loop has handled the attempt,
+          * before it can consume a newer DOWN or overwrite its result. */
+@@ -506,6 +541,35 @@ esp_err_t muse_audio_write(const int16_t *p,size_t n) {
+ int main(int argc,char **argv) {
+     assert(argc==2); scenario=atoi(argv[1]); s_queue=input_queue=&queue; ready=true;
+     s_pre=calloc(PRE_CAP_CHUNKS,sizeof(*s_pre));
++#if CONFIG_MUSE_WAKEWORD_START_CALL
++    if (scenario>=120 && scenario<=126) {
++        s_seed=calloc(SEED_FRAMES,sizeof(*s_seed));
++        s_seed_frames=MUSE_AUDIO_CHUNK;
++        s_pre_fill=PRE_CHUNKS;
++        for(size_t i=0;i<PRE_CAP_CHUNKS;i++) for(size_t j=0;j<MUSE_AUDIO_CHUNK;j++) s_pre[i].pcm[j]=-30000;
++        s_seed[0]=-30000;
++        wake_call_pending=true;
++        muse_input_event_t wake={.type=MUSE_PTT_DOWN,.synthetic=true,.epoch=muse_input_call_epoch(),.disables=wanted_disables};
++        xQueueSend(&queue,&wake,0);
++        if(scenario==121) wanted_disables++;
++        if(scenario==122) atomic_fetch_add(&s_call_epoch,1);
++        if(scenario==125) ready=false;
++        if(scenario==126) disable_after_claim=true;
++        int outcome=setjmp(finish);
++        if(!outcome) voice_task(NULL);
++        assert(outcome==1 && !notes && !note_frames && !s_seed_frames && !muse_voice_in_call());
++        if(scenario==121 || scenario==122 || scenario==125 || scenario==126) {
++            assert(!starts && !delivered);
++        } else {
++            assert(starts==1 && !held && !wake_call_active && delivered>0);
++            assert(!mic_at[1] && !mic_at[2]);   /* no read begun before admission, including READY's pass */
++            if(scenario==124) assert(ends==1 && !mic_at[5] && !mic_at[6]);
++            else assert(!ends);   /* synthetic DOWN/UP never hangs up */
++        }
++        if(scenario==125 || scenario==126) assert(!wake_call_active);
++        free(s_seed); free(s_pre); return 0;
++    }
++#endif
+ #if CONFIG_MUSE_RESEND_NOTES
+     if(scenario>=110 && scenario<=115) {
+         /* Notes that didn't send (CONFIG_MUSE_RESEND_NOTES): this build keeps
+diff --git a/esp32/tests/muse_wake_call_harness.c b/esp32/tests/muse_wake_call_harness.c
+new file mode 100644
+index 0000000..74c5f69
+--- /dev/null
++++ b/esp32/tests/muse_wake_call_harness.c
+@@ -0,0 +1,214 @@
++/* Production wake glue with fake queue/audio/runner scheduling. All audio and
++ * events are synthetic; this checks integration, not model recognition. */
++#include <assert.h>
++#include <stdarg.h>
++#include "muse_wakeword_glue.c"
++
++struct test_queue { muse_input_event_t events[16]; size_t n; bool full; } queue;
++struct test_stream { uint8_t *bytes; size_t len, cap; };
++struct ww_runner { bool listening, suppressed; } runner;
++static int64_t clock_us;
++static uint32_t input_epoch = 7;
++static bool saved_enabled = true, asleep, change_opt_in_during_feed;
++static unsigned seeds;
++static ww_event_t next_event;
++static muse_mode_t mode = MUSE_MODE_IDLE;
++
++int64_t esp_timer_get_time(void) { return clock_us; }
++void *heap_caps_malloc(size_t n, unsigned caps) { (void)caps; return calloc(1, n); }
++BaseType_t xTaskCreatePinnedToCoreWithCaps(void (*fn)(void *), const char *name, unsigned stack,
++    void *arg, unsigned prio, TaskHandle_t *handle, int core, unsigned caps)
++{ (void)fn; (void)name; (void)stack; (void)arg; (void)prio; (void)handle; (void)core; (void)caps; return pdPASS; }
++BaseType_t xQueueSend(QueueHandle_t q, const void *event, TickType_t wait)
++{
++    (void)wait;
++    if (q->full) return 0;
++    assert(q->n < 16);
++    q->events[q->n++] = *(const muse_input_event_t *)event;
++    return pdTRUE;
++}
++StreamBufferHandle_t xStreamBufferCreateWithCaps(size_t n, size_t trigger, unsigned caps)
++{
++    (void)trigger; (void)caps;
++    struct test_stream *b = calloc(1, sizeof(*b));
++    b->bytes = calloc(1, n); b->cap = n - 1;
++    return b;
++}
++size_t xStreamBufferSpacesAvailable(StreamBufferHandle_t b) { return b->cap - b->len; }
++size_t xStreamBufferSend(StreamBufferHandle_t b, const void *p, size_t n, TickType_t wait)
++{
++    (void)wait;
++    if (n > b->cap - b->len) n = b->cap - b->len;
++    memcpy(b->bytes + b->len, p, n); b->len += n; return n;
++}
++size_t xStreamBufferReceive(StreamBufferHandle_t b, void *p, size_t n, TickType_t wait)
++{
++    (void)wait;
++    if (n > b->len) n = b->len;
++    memcpy(p, b->bytes, n); memmove(b->bytes, b->bytes + n, b->len - n); b->len -= n; return n;
++}
++BaseType_t xStreamBufferReset(StreamBufferHandle_t b) { b->len = 0; return pdPASS; }
++void vStreamBufferDeleteWithCaps(StreamBufferHandle_t b) { free(b->bytes); free(b); }
++ww_runner_t *ww_runner_create(const ww_config_t *cfg) { assert(cfg->sample_rate_hz == 16000); return &runner; }
++void ww_runner_destroy(ww_runner_t *r) { (void)r; }
++void ww_runner_reset(ww_runner_t *r) { (void)r; }
++void ww_runner_set_listening(ww_runner_t *r, bool on) { r->listening = on; }
++void ww_runner_set_suppressed(ww_runner_t *r, bool on) { r->suppressed = on; }
++bool ww_runner_ok(ww_runner_t *r) { return r != NULL; }
++ww_event_t ww_runner_feed(ww_runner_t *r, const int16_t *pcm, size_t n)
++{
++    (void)pcm; assert(n == MUSE_AUDIO_CHUNK);
++    if (!r->listening || r->suppressed) return WW_EVENT_NONE;
++    if (change_opt_in_during_feed) {
++        muse_wakeword_set_enabled(false);
++        muse_wakeword_set_enabled(true);
++        change_opt_in_during_feed = false;
++    }
++    return next_event;
++}
++bool muse_settings_wakeword_on(void) { return saved_enabled; }
++void muse_settings_set_wakeword_on(bool on) { saved_enabled = on; }
++bool muse_voice_resting(void) { return false; }
++void muse_voice_seed_preroll(const int16_t *pcm, size_t n) { (void)pcm; (void)n; seeds++; }
++void muse_state_set_asleep(bool v) { asleep = v; }
++void muse_state_set_caption(const char *fmt, ...) { (void)fmt; }
++void muse_state_set_mode(muse_mode_t v) { mode = v; }
++muse_mode_t muse_state_mode(float *since) { (void)since; return mode; }
++void muse_state_nudge(void) {}
++uint32_t muse_input_call_epoch(void) { return input_epoch; }
++
++static void step(ww_event_t event, int16_t amplitude)
++{
++    int16_t pcm[MUSE_AUDIO_CHUNK];
++    for (size_t i = 0; i < MUSE_AUDIO_CHUNK; i++) pcm[i] = amplitude;
++    next_event = event;
++    muse_wakeword_input_t in = next_input(pcm);
++    tick(&in);
++    snapshot_status();
++    clock_us += 20000;
++}
++
++static void rearm(void)
++{
++    apply_requests();
++    assert(!muse_wakeword_listening());
++    clock_us += 1999999;
++    apply_requests();
++    assert(!muse_wakeword_listening());
++    clock_us++;
++    apply_requests();
++    assert(muse_wakeword_listening());
++}
++
++int main(int argc, char **argv)
++{
++    assert(argc == 2);
++    int scenario = atoi(argv[1]);
++    assert(muse_wakeword_init(&queue) == ESP_OK);
++    assert(muse_wakeword_listening());
++#if !CONFIG_MUSE_WAKEWORD_START_CALL
++    (void)scenario;
++    step(WW_EVENT_WAKE, 0);
++    assert(queue.n == 0 && muse_wakeword_core_state(&s_core) == MUSE_WW_ARMED);
++    step(WW_EVENT_NONE, 1000);
++    assert(queue.n == 1 && queue.events[0].type == MUSE_PTT_DOWN && seeds == 1);
++    for (int i = 0; i < 36; i++) step(WW_EVENT_NONE, 0);
++    assert(queue.n == 2 && queue.events[1].type == MUSE_PTT_UP);
++#else
++    if (scenario == 1) {
++        for (int i = 0; i < 20; i++) step(WW_EVENT_NONE, 1000);
++        assert(!queue.n);   /* loud speech alone is not a call */
++        muse_wakeword_set_playback(true);   /* desire flag, before task application */
++        step(WW_EVENT_WAKE, 0); assert(!queue.n);
++        muse_wakeword_set_playback(false);
++        muse_wakeword_note_ptt(true);
++        step(WW_EVENT_WAKE, 0); assert(!queue.n);
++        return 0;
++    }
++    if (scenario == 2) {
++        change_opt_in_during_feed = true;
++        step(WW_EVENT_WAKE, 0);
++        assert(!queue.n && !seeds && atomic_load(&s_wake_call) == WAKE_CALL_IDLE);
++        return 0;
++    }
++    if (scenario == 3) {
++        queue.full = true;
++        step(WW_EVENT_WAKE, 0);
++        assert(!queue.n && atomic_load(&s_wake_call) == WAKE_CALL_IDLE);
++        queue.full = false;
++        rearm();
++    }
++    if (scenario == 10) {
++        int16_t pcm[MUSE_AUDIO_CHUNK] = {123};
++        for (int i = 0; i < 8; i++) muse_wakeword_on_audio(pcm, MUSE_AUDIO_CHUNK);
++        assert(s_tap->len);
++        atomic_store(&s_backlog_owed, true);
++    }
++    step(WW_EVENT_WAKE, 0);   /* even silence after a qualified neural WAKE is enough */
++    assert(queue.n == 1 && queue.events[0].synthetic && queue.events[0].type == MUSE_PTT_DOWN);
++    assert(!seeds && !atomic_load(&s_backlog_owed) && !muse_wakeword_listening());
++    muse_input_event_t original = queue.events[0];
++    for (int i = 0; i < 50; i++) step(WW_EVENT_WAKE, 1000);
++    assert(queue.n == 1);   /* no duplicate DOWN and no endpointing UP */
++    if (scenario == 4) {
++        muse_wakeword_set_enabled(false);
++        muse_wakeword_set_enabled(true);
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        rearm();
++        step(WW_EVENT_WAKE, 0);
++        assert(queue.n == 2);
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        assert(muse_wakeword_claim_call(queue.events[1].disables, queue.events[1].epoch));
++        return 0;
++    }
++    if (scenario == 5) {
++        input_epoch++;
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        assert(atomic_load(&s_wake_call) == WAKE_CALL_IDLE);
++        return 0;
++    }
++    if (scenario == 7) {
++        muse_wakeword_set_call_active(true);   /* a physical call supersedes the queued wake */
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        muse_wakeword_set_call_active(false);
++        rearm();
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        return 0;
++    }
++    if (scenario == 8) {
++        muse_wakeword_turn_ended();   /* another operation dropped the queued synthetic DOWN */
++        assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++        rearm();
++        assert(queue.n == 1);   /* no stray UP was emitted */
++        return 0;
++    }
++    assert(muse_wakeword_claim_call(original.disables, original.epoch));
++    assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++    muse_wakeword_set_call_active(true);   /* run_call must not invalidate its accepted wake */
++    assert(muse_wakeword_turn_wanted(original.disables));
++    apply_requests();
++    assert(runner.suppressed && !s_tap->len && !atomic_load(&s_backlog_owed));
++    if (scenario == 6) {
++        muse_wakeword_set_enabled(false);
++        muse_wakeword_set_enabled(true);
++        assert(!muse_wakeword_turn_wanted(original.disables));
++    }
++    if (scenario == 11) {
++        /* An inference that began before the end flag may finish after it. */
++        muse_wakeword_input_t late = {.event = WW_EVENT_WAKE, .enabled = true};
++        s_detect_gen = atomic_load(&s_disables);
++        muse_wakeword_set_call_active(false);
++        tick(&late);
++        assert(queue.n == 1);
++    } else muse_wakeword_set_call_active(false);
++    assert(!muse_wakeword_turn_wanted(original.disables));
++    assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++    rearm();
++    step(WW_EVENT_WAKE, 0);
++    assert(queue.n == 2 && queue.events[1].disables != original.disables);
++    assert(!muse_wakeword_claim_call(original.disables, original.epoch));
++    assert(muse_wakeword_claim_call(queue.events[1].disables, queue.events[1].epoch));
++    assert(!seeds);
++#endif
++    return 0;
++}
+diff --git a/esp32/tests/test_muse_ptt_ui.py b/esp32/tests/test_muse_ptt_ui.py
+index 9fce9cc..c9284ef 100644
+--- a/esp32/tests/test_muse_ptt_ui.py
++++ b/esp32/tests/test_muse_ptt_ui.py
+@@ -29,7 +29,7 @@ MUSE = ROOT / 'components/muse'
+ # -dead_strip and only makes position-independent executables on Apple silicon.
+ LINK_GC = ['-Wl,-dead_strip'] if sys.platform == 'darwin' else ['-Wl,--gc-sections', '-no-pie']
+ # Builds with the wake word compiled in (boards with PSRAM, as the option needs).
+-WAKEWORD_BUILDS = {(1, 1), (0, 1), (1, 0), (3, 0)}
++WAKEWORD_BUILDS = {(1, 1), (0, 1), (1, 0), (3, 0), (5, 1)}
+ FAKE_HEADERS = [
+     'esp_attr.h', 'esp_err.h', 'esp_heap_caps.h', 'esp_log.h', 'esp_system.h', 'esp_timer.h',
+     'esp_codec_dev.h', 'lvgl.h', 'driver/gpio.h', 'nvs.h', 'nvs_flash.h',
+@@ -46,7 +46,7 @@ class StopWatchPTT(unittest.TestCase):
+         cls.binaries = {}
+         # Board 1 is the StopWatch, 2 the AI Passport (low memory), 3 a
+         # press-toggle voice-note build, 4 one that resends failed notes.
+-        for board, realtime in ((1, 1), (0, 1), (1, 0), (0, 0), (2, 0), (3, 0), (4, 0)):
++        for board, realtime in ((1, 1), (0, 1), (1, 0), (0, 0), (2, 0), (3, 0), (4, 0), (5, 1)):
+             stage = Path(cls.tmp.name) / f'{board}-{realtime}'
+             stage.mkdir()
+             # Byte-identical production units/headers. No function extraction or
+@@ -71,6 +71,7 @@ class StopWatchPTT(unittest.TestCase):
+                 f'#define CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY {int(board == 1)}\n'
+                 f'#define CONFIG_MUSE_BOARD_AI_PASSPORT {int(board == 2)}\n'
+                 f'#define CONFIG_MUSE_REALTIME_VOICE {realtime}\n'
++                f'#define CONFIG_MUSE_WAKEWORD_START_CALL {int(board == 5)}\n'
+                 f'#define CONFIG_MUSE_VOICE_NOTE_TOGGLE {int(board == 3)}\n'
+                 f'#define CONFIG_MUSE_HATCH {int(board in (1, 3, 4) or realtime)}\n'
+                 f'#define CONFIG_SPIRAM {int(board in (1, 3, 4) or realtime)}\n'
+@@ -192,6 +193,25 @@ class StopWatchPTT(unittest.TestCase):
+         guard = task.index('if (synthetic) {\n                /* A hands-free turn that didn')
+         self.assertLess(guard, task.index('result == NOTE_TAP'))
+ 
++    def test_opt_in_neural_wake_enters_hands_free_call_without_preroll(self):
++        self.run_case('voice', 120, board=5)
++
++    def test_opt_in_wake_call_rejects_disable_and_stale_input(self):
++        for scenario in (121, 122):
++            self.run_case('voice', scenario, board=5)
++
++    def test_opt_in_active_call_ignores_synthetic_edges_and_cannot_restart(self):
++        self.run_case('voice', 123, board=5)
++
++    def test_opt_in_wake_call_hangs_up_when_listening_is_disabled(self):
++        self.run_case('voice', 124, board=5)
++
++    def test_opt_in_wake_call_unready_does_not_fall_back_to_a_note(self):
++        self.run_case('voice', 125, board=5)
++
++    def test_opt_in_wake_call_rechecks_disable_before_admission(self):
++        self.run_case('voice', 126, board=5)
++
+     def test_wake_word_turn_is_admitted_at_once_and_a_press_takes_it_over(self):
+         for board, realtime in ((1, 1), (0, 1), (1, 0), (3, 0)):
+             with self.subTest(board=board, realtime=realtime):
+diff --git a/esp32/tests/test_muse_wake_call.py b/esp32/tests/test_muse_wake_call.py
+new file mode 100644
+index 0000000..39a8f48
+--- /dev/null
++++ b/esp32/tests/test_muse_wake_call.py
+@@ -0,0 +1,94 @@
++"""Opt-in neural wake -> live-call handoff against production wake glue.
++
++Synthetic runner events test admission, generations, queued edges and audio
++discard. They do not measure real wake-word accuracy or board acoustics.
++"""
++import os
++import shlex
++import shutil
++import subprocess
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++
++from test_muse_ptt_ui import FAKE_HEADERS
++
++ROOT = Path(__file__).resolve().parents[1]
++MUSE = ROOT / 'components/muse'
++WW = ROOT / 'components/muse_wakeword'
++
++STREAM_HEADER = '''#pragma once
++#include "muse_ptt_ui_fakes.h"
++#define ESP_ERR_NOT_SUPPORTED 0x106
++typedef struct test_stream *StreamBufferHandle_t;
++StreamBufferHandle_t xStreamBufferCreateWithCaps(size_t, size_t, unsigned);
++size_t xStreamBufferSpacesAvailable(StreamBufferHandle_t);
++size_t xStreamBufferSend(StreamBufferHandle_t, const void *, size_t, TickType_t);
++size_t xStreamBufferReceive(StreamBufferHandle_t, void *, size_t, TickType_t);
++BaseType_t xStreamBufferReset(StreamBufferHandle_t);
++void vStreamBufferDeleteWithCaps(StreamBufferHandle_t);
++'''
++
++
++class WakeCallGlue(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        cls.tmp = tempfile.TemporaryDirectory()
++        cls.addClassCleanup(cls.tmp.cleanup)
++        cls.binaries = {}
++        for calls in (0, 1):
++            stage = Path(cls.tmp.name) / str(calls)
++            stage.mkdir()
++            for src in MUSE.glob('*.h'):
++                shutil.copyfile(src, stage / src.name)
++            shutil.copyfile(MUSE / 'muse_wakeword_glue.c', stage / 'muse_wakeword_glue.c')
++            shutil.copyfile(ROOT / 'tests/muse_ptt_ui_fakes.h', stage / 'muse_ptt_ui_fakes.h')
++            for name in FAKE_HEADERS:
++                dest = stage / name
++                dest.parent.mkdir(parents=True, exist_ok=True)
++                dest.write_text('#include "muse_ptt_ui_fakes.h"\n')
++            (stage / 'freertos/stream_buffer.h').write_text(STREAM_HEADER)
++            (stage / 'sdkconfig.h').write_text(
++                '#pragma once\n#define CONFIG_MUSE_WAKEWORD_ENABLE 1\n'
++                '#define CONFIG_MUSE_REALTIME_VOICE 1\n#define CONFIG_SPIRAM 1\n'
++                f'#define CONFIG_MUSE_WAKEWORD_START_CALL {calls}\n'
++                '#define CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS 2500\n'
++                '#define CONFIG_MUSE_WAKEWORD_END_SILENCE_MS 700\n'
++                '#define CONFIG_MUSE_WAKEWORD_MAX_CAPTURE_MS 15000\n')
++            out = stage / 'wake_call'
++            result = subprocess.run([
++                *shlex.split(os.environ.get('CC', 'cc')), '-std=gnu11',
++                '-Wall', '-Wextra', '-Werror', '-Wno-unused-function', '-Wno-unused-variable',
++                '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
++                *([] if sys.platform == 'darwin' else ['-no-pie']),
++                '-I', str(stage), '-I', str(WW / 'include'),
++                str(ROOT / 'tests/muse_wake_call_harness.c'), str(WW / 'muse_wakeword_core.c'),
++                '-lm', '-o', str(out)], capture_output=True, text=True)
++            if result.returncode:
++                raise AssertionError(result.stdout + result.stderr)
++            cls.binaries[calls] = out
++
++    def run_case(self, scenario, calls=1):
++        result = subprocess.run([str(self.binaries[calls]), str(scenario)],
++            capture_output=True, text=True, timeout=10,
++            env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0:abort_on_error=1',
++                 'UBSAN_OPTIONS': 'halt_on_error=1:print_stacktrace=1'})
++        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
++
++    def test_neural_wake_alone_starts_once_without_seed_or_release(self): self.run_case(0)
++    def test_speech_playback_and_physical_press_cannot_start_calls(self): self.run_case(1)
++    def test_disable_and_reenable_during_inference_rejects_old_detection(self): self.run_case(2)
++    def test_full_input_queue_cancels_without_orphaned_pending_state(self): self.run_case(3)
++    def test_old_queued_edge_cannot_consume_a_new_wake(self): self.run_case(4)
++    def test_changed_input_epoch_rejects_call_entry(self): self.run_case(5)
++    def test_disabling_listening_invalidates_the_live_wakes_generation(self): self.run_case(6)
++    def test_physical_call_invalidates_a_queued_wake(self): self.run_case(7)
++    def test_dropped_synthetic_press_releases_the_wake_latch(self): self.run_case(8)
++    def test_tap_and_backlog_are_discarded_for_calls(self): self.run_case(10)
++    def test_late_detection_after_call_end_waits_for_rearm(self): self.run_case(11)
++    def test_flag_off_keeps_original_wake_voice_note_lifecycle(self): self.run_case(0, calls=0)
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/esp32/tools/muse/avatar.py b/esp32/tools/muse/avatar.py
+index 0ed2142..0497445 100644
+--- a/esp32/tools/muse/avatar.py
++++ b/esp32/tools/muse/avatar.py
+@@ -116,6 +116,7 @@ BOARDS = {
+     "M5Stack CoreS3 Lite": "cores3lite",
+     "M5Stack Core2": "core2",
+     "Freenove FNK0104B": "fnk0104b",
++    "Freenove FNK0104N": "fnk0104n",
+     "Guition JC3248W535": "jc3248w535",
+     "Waveshare ESP32-S3-Touch-LCD-7": "lcd7",
+     "Waveshare ESP32-S3-Touch-LCD-1.28": "lcd128",
+@@ -129,7 +130,7 @@ BOARDS = {
+     "VIEWE SmartRing-Plus": "smartring-plus",
+     "Waveshare ESP32-S3-Touch-LCD-3.5": "s3lcd35",
+ }
+-CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "xiao147", "cores3", "cores3lite", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35")
++CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "xiao147", "cores3", "cores3lite", "crowpanel-43", "core2", "fnk0104b", "fnk0104n", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35")
+ 
+ 
+ class Stop(Exception):
+diff --git a/esp32/tools/muse/board.sh b/esp32/tools/muse/board.sh
+index febbe56..b50c2b8 100755
+--- a/esp32/tools/muse/board.sh
++++ b/esp32/tools/muse/board.sh
+@@ -14,7 +14,7 @@
+ # limitations under the License.
+ 
+ # Build or flash Home Link for one board:
+-#   tools/muse/board.sh build|flash <k10|s3|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|aipi|atk-box|atk-box2|box3|c6|c6-206|watcher|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|triviapod|xiao147|cores3|cores3lite|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|echoear|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35> [serial|port]
++#   tools/muse/board.sh build|flash <k10|s3|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|aipi|atk-box|atk-box2|box3|c6|c6-206|watcher|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|triviapod|xiao147|cores3|cores3lite|core2|fnk0104b|fnk0104n|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|echoear|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35> [serial|port]
+ # Build log: /tmp/muse_build_<board>.log. flash finds the board's port by its
+ # USB device (tools/muse/ports.py); with several of a kind attached, pass the
+ # one's USB serial number (the MAC on native USB) or its port. Flashing from a
+@@ -37,7 +37,7 @@
+ # flashes through the board's Vibe Mode firmware with their mosaico.py: an
+ # ESP-Iris System Update bundle, never esptool (devices/README.md).
+ set -uo pipefail
+-cmd=${1:?build|flash}; board=${2:?k10|s3|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|aipi|atk-box|atk-box2|box3|c6|c6-206|watcher|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|triviapod|xiao147|cores3|cores3lite|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|echoear|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35}
++cmd=${1:?build|flash}; board=${2:?k10|s3|s3n|s3-18|s3-216|s3-206|185b|185c|143c|143|146|lilygo175|mosaico|aipi|atk-box|atk-box2|box3|c6|c6-206|watcher|sticks3|crowpanel-43|plus2|cardputer-adv|atoms3|stopwatch|triviapod|xiao147|cores3|cores3lite|core2|fnk0104b|fnk0104n|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|echoear|p4lcd35|rorolee|lcd19|smartring-plus|s3lcd35}
+ root=$(cd "$(dirname "$0")/../.." && pwd)
+ case $board in
+     s3)      profile=waveshare-s3-175c;    target=esp32s3 ;;
+@@ -74,6 +74,7 @@ case $board in
+     cores3)  profile=m5stack-cores3;       target=esp32s3 ;;
+     cores3lite) profile=m5stack-cores3lite; target=esp32s3 ;;
+     fnk0104b) profile=fnk0104b;            target=esp32s3 ;;
++    fnk0104n) profile=freenove-fnk0104n;   target=esp32s3 ;;
+     jc3248w535) profile=guition-jc3248w535; target=esp32s3 ;;
+     lcd7) profile=waveshare-s3-lcd7; target=esp32s3 ;;
+     spotpear) profile=spotpear-esp32-ai-128; target=esp32s3 ;;
+diff --git a/esp32/tools/muse/ports.py b/esp32/tools/muse/ports.py
+index 0d6098b..57b187a 100755
+--- a/esp32/tools/muse/ports.py
++++ b/esp32/tools/muse/ports.py
+@@ -77,6 +77,7 @@ USB = {
+     "cores3lite": USJ,
+     "crowpanel-43": CH340,
+     "fnk0104b": USJ,
++    "fnk0104n": USJ,
+     "jc3248w535": USJ,
+     "lcd7": CH343,
+     "lcd128": CH343,
+@@ -95,7 +96,7 @@ USB = {
+ }
+ # Boards whose console takes Muse's serial commands (tools/muse/chat.py). The
+ # Watcher reads them on its CH342 port with MUSE_CONSOLE_UART.
+-COMMANDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "c6", "c6-206", "sticks3", "watcher", "plus2", "cardputer-adv", "atoms3", "stopwatch", "triviapod", "xiao147", "cores3", "cores3lite", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "ai-passport", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35")
++COMMANDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "c6", "c6-206", "sticks3", "watcher", "plus2", "cardputer-adv", "atoms3", "stopwatch", "triviapod", "xiao147", "cores3", "cores3lite", "crowpanel-43", "core2", "fnk0104b", "fnk0104n", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "ai-passport", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35")
+ # Bridges that drop bytes when a whole packet arrives at once, so writes to them
+ # go 64 bytes at a time at the line rate (paced_esptool.py, chat.Board.write).
+ PACED = (CH342,)

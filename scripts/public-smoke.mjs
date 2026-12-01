@@ -16,6 +16,12 @@ const local=/localhost|127\.0\.0\.1/.test(origin);
 const checks=[
   {path:'/',contains:'class="site-header"'},
   {path:'/projects/',contains:'id="projects-grid"'},
+  {path:'/projects/freenove-ai-voice-companion/',contains:'data-cart-add-all="freenove-ai-voice-companion"'},
+  {path:'/projects/freenove-ai-voice-companion.csv',contains:'"Unit price USD"'},
+  {path:'/projects/waveshare-ai-watch/',contains:'data-cart-add-all="waveshare-ai-watch"'},
+  {path:'/projects/waveshare-ai-watch.csv',contains:'"Unit price USD"'},
+  {path:'/projects/zuzu-family-companion/',contains:'data-cart-add-all="zuzu-family-companion"'},
+  {path:'/projects/zuzu-family-companion.csv',contains:'"Unit price USD"'},
   {path:'/shop/',contains:'id="catalog-grid"'},
   {path:'/community/',contains:'id="thread-heading"'},
   {path:'/shop/esp32-s3-devkit/',contains:'data-supplier-reference-image="esp32-s3-devkit"'},

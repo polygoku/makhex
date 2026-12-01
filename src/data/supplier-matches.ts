@@ -312,8 +312,10 @@ export const supplierMatches:Readonly<Record<string,SupplierMatch>>={
    {seller:'Polymaker',label:'PolyLite PLA 1.75mm 1kg, select color',url:'https://shop.polymaker.com/products/polylite-pla/',match:'SELECT_VARIANT',note:'Several color/pack options are sold out/backordered; select available 1.75mm 1kg variant and verify destination freight.'},
    {seller:'Polymaker',label:'Panchroma Matte PLA 1.75mm 1kg alternative',url:'https://eu-wholesale.polymaker.com/products/panchroma-matte',match:'COMPATIBILITY_REVIEW',note:'Former PolyTerra PLA family. EU stock listing does not establish US fulfillment.'}
   ]
- }
-
+ },
+"freenove-fnk0104n": {"required":"Exact FNK0104N 3.5-inch IPS Touch kit (variant 46006024995014), not other display options.","notes":"Manufacturer page confirms exact variant. Current U.S. landed quote, accessories and fulfillment remain unverified.","offers":[{"seller":"Freenove","label":"FNK0104N 3.5-inch IPS Touch exact manufacturer option","url":"https://store.freenove.com/products/fnk0104?variant=46006024995014","match":"EXACT_SPEC","note":"Check exact option, packing, destination shipping, returns and payment before fulfillment."}]},
+"waveshare-esp32-s3-amoled-206": {"required":"ESP32-S3-Touch-AMOLED-2.06 with matching case; select the appropriate manufacturer battery option.","notes":"Manufacturer distinguishes S3 and C6 versions, and battery-included and no-battery options. Inspect PCB revision and delivery terms.","offers":[{"seller":"Waveshare","label":"ESP32-S3 2.06-inch AMOLED watch development board","url":"https://www.waveshare.com/product/esp32-s3-touch-amoled-2.06.htm","match":"SELECT_VARIANT","note":"Confirm battery-included variant, exact S3 revision, US shipping and battery handling before fulfillment."}]},
+"lenovo-thinksmart-view-kit": {"required":"Lenovo ThinkSmart View CD-18781Y, with matching manufacturer adapter and fully functioning display/audio/network.","notes":"Used listings require individual inspection; the eBay results are a sourcing starting point, not a qualified unit.","offers":[{"seller":"eBay (used equipment search)","label":"Search used exact ThinkSmart View CD-18781Y with power adapter","url":"https://www.ebay.com/sch/i.html?_nkw=Lenovo+ThinkSmart+View+CD-18781Y+power+adapter","match":"SELECT_VARIANT","note":"Verify individual seller, photos, condition, exact model, included adapter and U.S. delivery before ordering."}]}
 } as const;
 
 export function supplierFor(slug:string):SupplierMatch|undefined{return supplierMatches[slug]}

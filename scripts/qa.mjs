@@ -100,7 +100,7 @@ for(const name of ['build11-english-lifestyle.jpg','build11-english-lifestyle-wi
  if(fs.existsSync(file)){const b=fs.readFileSync(file);expect(b.length>30000&&b[0]===0xff&&b[1]===0xd8,'Invalid Build 11 optimized JPEG: '+name);}
  expect(build11Html.includes('/demo/'+name),'Approved photo is not on Build 11 page: '+name);
 }
-expect(homeHtml.includes('/demo/microduck/microduck-hero.jpg'),'Home must feature credited real Microduck footage still');
+expect(projectGalleryHtml.includes('/demo/microduck/microduck-hero.jpg'),'Project gallery must retain credited real Microduck footage still');
 expect(build11Html.includes('<video')&&build11Html.includes('/demo/build11-en-concept.mp4'),'Build 11 must have a locally served HTML5 video, not an X link');
 expect(build11Html.includes('ILLUSTRATIVE')||build11Html.includes('concept walkthrough'),'Build 11 video must be clearly marked as a simulation');
 expect(build11Html.includes('data-cart-add-all="mosaico-learning-assistant"'),'Build 11 combo and cable must be requestable within MAKHEX');

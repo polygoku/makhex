@@ -7,9 +7,10 @@ const reference=buildReferences[project.slug];
 const isDuck=project.slug==='microduck-robot';
 const isDog=project.slug==='atomdog-quadruped-robot';
 const isMosaico=project.slug==='mosaico-learning-assistant';
-const poster=isDuck?'/demo/microduck/microduck-demo-01.jpg':isDog?'/demo/atomdog/hero.jpg':isMosaico?'/demo/build11-english-lifestyle-wide.jpg':reference?.image;
+const originalPoster:Record<string,string>={"freenove-ai-voice-companion":"/product-media/freenove-fnk0104n.jpg","waveshare-ai-watch":"/product-media/waveshare-esp32-s3-amoled-206.jpg","zuzu-family-companion":"/product-media/lenovo-thinksmart-view-kit.jpg"};
+const poster=originalPoster[project.slug]??(isDuck?'/demo/microduck/microduck-demo-01.jpg':isDog?'/demo/atomdog/hero.jpg':isMosaico?'/demo/build11-english-lifestyle-wide.jpg':reference?.image);
 const isReal=isDuck||!!reference;
-const provenance=isDuck?'Original robot demonstration by kissqy; not a MAKHEX-built prototype.':isDog?'Illustrative component layout. Original maker demonstrated a working robot; MAKHEX has not filmed or bench-tested one.':isMosaico?'AI-assisted concept illustration, not verified working hardware.':reference?'Photograph of an independent maker build credited to '+reference.builder+'. Not evidence of a MAKHEX-tested kit.':'Engineering concept, not a hardware demonstration.';
+const provenance=originalPoster[project.slug]?'MAKHEX schematic illustration, not a photograph or working-device video. See the build guide for validation evidence.':isDuck?'Original robot demonstration by kissqy; not a MAKHEX-built prototype.':isDog?'Illustrative component layout. Original maker demonstrated a working robot; MAKHEX has not filmed or bench-tested one.':isMosaico?'AI-assisted concept illustration, not verified working hardware.':reference?'Photograph of an independent maker build credited to '+reference.builder+'. Not evidence of a MAKHEX-tested kit.':'Engineering concept, not a hardware demonstration.';
 const source=isDuck?'https://github.com/kissqy/Microduck-kissqy':isDog?'https://www.hackster.io/kinosei/atomdog-open-source-quadruped-robot-with-m5atommotion-aa540d':reference?.sourceUrl;
 ---
 <section class="container showroom-section" id="project-showcase" data-showcase-project={project.slug} aria-labelledby={'showcase-'+project.slug}>
@@ -22,7 +23,7 @@ const source=isDuck?'https://github.com/kissqy/Microduck-kissqy':isDog?'https://
       {isDuck ? <video controls playsinline preload="none" poster={poster} aria-label="Microduck walking robot, real footage by kissqy" data-showcase-video>
         <source src="/demo/microduck/microduck-demo-01.mp4" type="video/mp4"/>
         Your browser does not support HTML5 video.
-      </video> : poster ? <img src={poster} width="1080" height="760" loading="lazy" alt={isDog?'Illustrative AtomDog component layout, not physical test photography':isMosaico?'Illustrative English learning assistant concept':reference?.alt??'Project reference'} /> : <div class="showroom-no-media" role="img" aria-label="No real hardware demonstration licensed yet"><span>WORKBENCH PREVIEW</span><strong>Reference demo pending</strong></div>}
+      </video> : poster ? <img src={poster} width="1080" height="760" loading="lazy" alt={originalPoster[project.slug]?'MAKHEX schematic illustration, not product photography':isDog?'Illustrative AtomDog component layout, not physical test photography':isMosaico?'Illustrative English learning assistant concept':reference?.alt??'Project reference'} /> : <div class="showroom-no-media" role="img" aria-label="No real hardware demonstration licensed yet"><span>WORKBENCH PREVIEW</span><strong>Reference demo pending</strong></div>}
       <div class="showroom-credit">{provenance}</div>
     </div>
     <div class="showroom-notes">
