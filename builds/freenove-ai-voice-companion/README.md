@@ -27,3 +27,5 @@ Use https://makhex.com/projects/freenove-ai-voice-companion/#discussion for repr
 - [Detailed build and validation handoff](freenove-hey-muse-live.md).
 - [Host validation evidence](freenove-hey-muse-validation.md).
 - [Apache License 2.0](LICENSE-APACHE-2.0.txt).
+
+Release packaging check: the functional patch applies cleanly to the pinned upstream commit. Two nonessential upstream documentation-index edits were omitted because their surrounding text differed; the detailed port notes remain included.
