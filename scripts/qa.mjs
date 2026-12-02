@@ -250,6 +250,16 @@ for(const [slug,media] of Object.entries(originalHardwareMedia)){
 for(const [slug,media] of Object.entries(originalProjectMedia)){
  const html=fs.readFileSync(path.join(out,'projects',slug,'index.html'),'utf8');
  expect(html.includes(media.image)&&html.includes(media.caption),'Missing project media or provenance '+slug);
+ if(media.video){
+  expect(media.video.startsWith('/demo/')&&fs.existsSync(path.join(out,media.video.slice(1))),'Missing published real-demo video '+slug);
+  expect(media.image.startsWith('/')&&fs.existsSync(path.join(out,media.image.slice(1))),'Missing real-demo poster '+slug);
+  expect(html.includes('data-original-demo')&&html.includes(media.video)&&html.includes('WATCH REAL PROTOTYPE'),'Real demo must be primary hero '+slug);
+  expect(projectGalleryHtml.includes(media.image)&&projectGalleryHtml.includes('MAKHEX prototype demo'),'Gallery must use the original demo still '+slug);
+ }
+ if(media.enclosure){
+  expect(media.enclosure.url.startsWith('/members/')&&fs.existsSync(get(media.enclosure.url)),'Missing member-only enclosure library '+slug);
+  expect(html.includes(media.enclosure.url)&&html.includes('printable-enclosure'),'Enclosure download not rendered '+slug);
+ }
 }
 console.log('MAKHEX QA: '+pages.length+' HTML pages, '+links+' internal links, '+candidates.length+' gated catalog pages, '+mapped+' native maker discussions, '+projects.length+' BOM CSV files');
 if(failures.length){console.error(failures.join('\n'));process.exit(1)}

@@ -17,7 +17,7 @@ const source=isDuck?'https://github.com/kissqy/Microduck-kissqy':isDog?'https://
 <section class="container showroom-section" id="project-showcase" data-showcase-project={project.slug} aria-labelledby={'showcase-'+project.slug}>
   <div class="showroom-heading">
     <div><span class="eyebrow">THE SHOWROOM / {project.number}</span><h2 id={'showcase-'+project.slug}>See the project. Understand the build.</h2><p>Watch the working hardware when creator-approved footage is available, then explore every physical component and its buying status.</p></div>
-    <span class="showroom-tag">{originalPoster?(project.slug==='zuzu-family-companion'?'NATIVE SOFTWARE PREVIEW':'EXACT HARDWARE REFERENCE'):isReal?'INDEPENDENT REAL BUILD':isDog?'SOURCE DEMONSTRATION PENDING':'ILLUSTRATIVE PREVIEW'}</span>
+    <span class="showroom-tag">{originalPoster?(originalPoster.video?'REAL MAKHEX PROTOTYPE':project.slug==='zuzu-family-companion'?'NATIVE SOFTWARE PREVIEW':'EXACT HARDWARE REFERENCE'):isReal?'INDEPENDENT REAL BUILD':isDog?'SOURCE DEMONSTRATION PENDING':'ILLUSTRATIVE PREVIEW'}</span>
   </div>
   <div class="showroom-grid">
     <div class="showroom-media">
@@ -33,6 +33,7 @@ const source=isDuck?'https://github.com/kissqy/Microduck-kissqy':isDog?'https://
       <p>{project.summary}</p>
       <ol>{project.steps.slice(0,3).map((step,i)=><li><span>{String(i+1).padStart(2,'0')}</span><p>{step}</p></li>)}</ol>
       <div class="showroom-ctas">
+        {originalPoster?.video&&<a class="btn btn-outline" href="#original-demo">WATCH REAL PROTOTYPE</a>}
         <a class="btn btn-primary" href="#assembly-explorer">EXPLORE COMPONENTS ↓</a>
         {source&&<a class="btn btn-outline" href={source} target="_blank" rel="noopener noreferrer">ORIGINAL MAKER SOURCE ↗</a>}
         {isDog&&<a class="text-link" href={source} target="_blank" rel="noopener noreferrer">View the creator’s original robot demonstration</a>}

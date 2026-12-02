@@ -19,7 +19,7 @@ export const originalHardwareMedia:Record<string,{credit:string;source:string;im
     "caption": "Upstream ThinkSmart View hardware running Debian; not our Zuzu device or an individual sale unit."
   }
 };
-export const originalProjectMedia:Record<string,{image:string;caption:string;credit:string;source:string}>={
+export const originalProjectMedia:Record<string,{image:string;caption:string;credit:string;source:string;video?:string;enclosure?:{url:string;label:string;license:string}}>={
   "zuzu-family-companion": {
     "image": "/demo/zuzu/learning.png",
     "caption": "Actual Zuzu native UI preview with synthetic demo data, not a photographed device.",
