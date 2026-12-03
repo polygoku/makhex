@@ -16,15 +16,13 @@ demonstrates one assembled device, not a completed independent reproduction
 or a payment-qualified kit. Existing engineering and checkout boundaries
 remain in force.
 
-## Enclosure release gate
+## Enclosure release
 
-The source enclosure is not yet available in the build environment.
-Verify exact board revision, source files, fit, license and print notes before
-publishing through the members-only design library. Do not create a download
-link until the archive and access controls have been verified.
+Owner-supplied original V4.2 complete enclosure ZIP (672912 bytes, SHA-256 bff1a01be6803cf1c2d3964af31acb43005adc330542ebeb1fc8d87e8e7567ce) and optional WideView bezel ZIP (70982 bytes, SHA-256 a0f7047fec34189ac86c5d6f4c5d53bf3a89c3ee5249ef57416dbbb557d46f71). Archive CRCs and the main internal SHA256SUMS were verified. Both are served from protected KV, not public static assets. Original files are unmodified.
 
-Run the project checks and verify video controls and audio on mobile and
-desktop before separate production release authorization.
+Member download: https://makhex.com/members/freenove-designs/
+
+Print the fit gauge first. Full assembled enclosure and WideView bezel remain unverified in physical fit tests. Rear feet are included; no separate angled stand. No separate license is specified in the ZIPs. Owner-authorized member distribution does not establish additional commercial rights.
 
 ## Short demonstration edit
 Removed original interval 15.7-30.4 seconds (14.7 seconds of extended WORKING state). Full recording retained. Edited version is 47.97 seconds, 6,599,108 bytes, with a visible timing-edit disclosure. SHA-256: fa4b16e50afa41a906796790b72389af1c4d68e0649af669a66270a1923475e1. The shorter clip is a presentation edit, not a measured latency improvement.

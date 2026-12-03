@@ -31,7 +31,8 @@ export const originalProjectMedia:Record<string,{image:string;caption:string;cre
     "video": "/demo/freenove/freenove-demo-short.mp4",
     "credit": "MAKHEX original owner-recorded demonstration",
     "source": "https://github.com/polygoku/makhex/tree/main/builds/freenove-ai-voice-companion",
-    "caption": "Real assembled Freenove AI Voice Companion prototype. Watch the touchscreen feedback during an interactive voice session; this is owner footage, not a manufacturer demo. Extended waiting time has been shortened for presentation; actual response times vary."
+    "caption": "Real assembled Freenove AI Voice Companion prototype. Watch the touchscreen feedback during an interactive voice session; this is owner footage, not a manufacturer demo. Extended waiting time has been shortened for presentation; actual response times vary.",
+    "enclosure": {"url":"/members/freenove-designs/","label":"FREE V4.2 DESIGN FILES / SIGN IN","license":"Original MAKHEX owner-authorized download; separate redistribution or commercial manufacturing terms are not specified."}
   },
   "waveshare-ai-watch": {
     "image": "/product-media/waveshare-esp32-s3-amoled-206.jpg",

@@ -10,8 +10,8 @@ const excludeFromSitemap = new Set([
   '/checkout/',
   '/checkout/status/',
   '/community/moderate/',
-  '/members/microduck-designs/',
-  '/ops/orders/',
+  '/members/microduck-designs/','/members/freenove-designs/',
+  '/ops/orders/','/ops/metrics/',
   '/parts-sources/'
 ]);
 export default defineConfig({

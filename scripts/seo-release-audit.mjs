@@ -10,7 +10,7 @@ try{
  const {response:r,body}=await get('/sitemap-0.xml');
  assert(r.status===200,'sitemap-0.xml HTTP 200');
  assert(body.includes(site+'/blog/esp32-project-ideas/'),'new evergreen guide in live sitemap');
- for(const path of ['/account/','/cart/','/checkout/','/checkout/status/','/ops/orders/','/members/microduck-designs/'])
+ for(const path of ['/account/','/cart/','/checkout/','/checkout/status/','/ops/orders/','/ops/metrics/','/members/microduck-designs/','/members/freenove-designs/'])
   assert(!body.includes(site+path),'private route excluded from sitemap: '+path);
  const article=await get('/blog/esp32-project-ideas/');
  assert(article.response.status===200,'ESP32 guide HTTP 200');
