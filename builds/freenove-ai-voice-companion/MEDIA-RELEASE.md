@@ -1,29 +1,27 @@
-# Owner prototype media release gate
+# Original prototype media
 
-The owner-selected original demonstration is IMG_4992(1).mp4, approximately 39.6 MB.
-The video was located in the project library, but its bytes were unavailable to
-the build environment. Do not substitute manufacturer or third-party video.
+Owner-provided IMG_4992(2).mp4, received December 2, 2026 for the MAKHEX listing.
+The full 62.67-second portrait video (512 x 910) was transcoded with H.264/AAC,
+CRF 24, fast-start and the original aspect ratio. Audio was retained. The
+poster is an unretouched frame at 31 seconds. This is footage of the actual
+assembled prototype, not manufacturer footage or a generated rendering.
 
-## Import only verified source assets
+| Published candidate | Bytes | SHA-256 |
+| --- | ---: | --- |
+| public/demo/freenove/freenove-demo.mp4 | 8243190 | 1a0e5f17b03d2ba49ef2202e5b86b8c490fb7eb67ebe72d6624cd9cddf042574 |
+| public/demo/freenove/freenove-poster.jpg | 81019 | a5a7c50eaeee73f7b4d1661f4ec76fbf8a4b1ad4d3105b243c5e173cfb8637c7 |
 
-1. Place the original owner video in the Basement Downloads folder. Preserve the
-   original outside the repository. Check video and audio, and review for private
-   family data, credentials and other material not approved for public release.
-2. Encode a web MP4 with H.264/AAC, fast-start and the original aspect ratio. Keep
-   each Cloudflare static asset comfortably below 25 MiB; do not discard the
-   spoken interaction. Extract a clear still from the real device footage.
-3. Add the resulting files under public/demo/freenove/. Change the project-only
-   entry in src/data/original-media.ts to the real still, video path, owner
-   credit and accurate description. Leave originalHardwareMedia unchanged.
-4. If the enclosure becomes available, verify board revision and files, review
-   redistribution terms and include print/assembly instructions. Put the
-   enclosure behind the MAKHEX member-access design library rather than in
-   public static assets. Set the enclosure URL only after verifying its route
-   and anonymous-access rejection.
-5. Run npm run check, npm run build, npm run qa, then test mobile and desktop
-   video controls, audio, links, poster, project gallery and the BOM/cart.
-   Obtain the separate production release authorization before publishing.
+The exact-model manufacturer image remains in the hardware BOM. The video
+demonstrates one assembled device, not a completed independent reproduction
+or a payment-qualified kit. Existing engineering and checkout boundaries
+remain in force.
 
-The existing manufacturer image remains a clearly labeled hardware reference
-until the real media is available. Do not claim a playable demo or downloadable
-enclosure before the assets and their routes are actually verified.
+## Enclosure release gate
+
+The source enclosure is not yet available in the build environment.
+Verify exact board revision, source files, fit, license and print notes before
+publishing through the members-only design library. Do not create a download
+link until the archive and access controls have been verified.
+
+Run the project checks and verify video controls and audio on mobile and
+desktop before separate production release authorization.

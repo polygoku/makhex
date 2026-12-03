@@ -27,10 +27,11 @@ export const originalProjectMedia:Record<string,{image:string;caption:string;cre
     "source": "https://github.com/polygoku/makhex/tree/main/builds/zuzu-family-companion"
   },
   "freenove-ai-voice-companion": {
-    "image": "/product-media/freenove-fnk0104n.jpg",
-    "credit": "Freenove manufacturer listing, exact FNK0104N 3.5-inch variant",
-    "source": "https://store.freenove.com/products/fnk0104?variant=46006024995014",
-    "caption": "Manufacturer image of the exact FNK0104N touchscreen; the displayed demo is not our AI firmware."
+    "image": "/demo/freenove/freenove-poster.jpg",
+    "video": "/demo/freenove/freenove-demo.mp4",
+    "credit": "MAKHEX original owner-recorded demonstration",
+    "source": "https://github.com/polygoku/makhex/tree/main/builds/freenove-ai-voice-companion",
+    "caption": "Real assembled Freenove AI Voice Companion prototype. Watch the touchscreen feedback during an interactive voice session; this is owner footage, not a manufacturer demo."
   },
   "waveshare-ai-watch": {
     "image": "/product-media/waveshare-esp32-s3-amoled-206.jpg",
