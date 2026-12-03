@@ -7,7 +7,7 @@ const dist=join(root,'dist');
 const site='https://makhex.com';
 const privatePages=[
  '/account/','/cart/','/checkout/','/checkout/status/',
- '/community/moderate/','/members/microduck-designs/','/ops/orders/','/parts-sources/'
+ '/community/moderate/','/members/microduck-designs/','/members/freenove-designs/','/ops/orders/','/ops/metrics/','/parts-sources/'
 ];
 const read=(rel)=>readFileSync(join(dist,rel),'utf8');
 const xml=read('sitemap-0.xml');

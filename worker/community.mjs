@@ -1,6 +1,7 @@
 // Native MAKHEX maker discussions: Cloudflare Worker + D1.
 import {accountApi,getMakerSession} from './human-accounts.mjs';
 import {handleMicroduckDesignApi} from './microduck-design-downloads.mjs';
+import {handleFreenoveDesignApi} from './freenove-design-downloads.mjs';
 import {checkoutApi} from './checkout.mjs';
 import {metricsApi} from './metrics.mjs';
 const SLUGS = new Set([
@@ -205,6 +206,9 @@ async function api(req,env){
  if(path==="/api/v1/community/config" && req.method==="GET")
   return json({turnstileSiteKey:env.TURNSTILE_SECRET&&env.TURNSTILE_SITE_KEY?env.TURNSTILE_SITE_KEY:"",
    rules:"/agents/",agentDocs:"/agents/"});
+ if(path.startsWith("/api/v1/community/projects/freenove-ai-voice-companion/design-")){
+  return handleFreenoveDesignApi(req,env,getMakerSession,json,err);
+ }
  if(path.startsWith("/api/v1/community/projects/microduck-robot/design-")){
   return handleMicroduckDesignApi(req,env,getMakerSession,json,err);
  }

@@ -157,6 +157,14 @@ expect(microduckHtml.includes('/members/microduck-designs/'),'Authorized free pr
 for(const marker of ['Microduck','kissqy','/demo/microduck/microduck-hero.jpg','id="microduck-demo"','id="microduck-cad"','/shop/feetech-hd1910/','/shop/radxa-zero-3w/','/shop/bearing-623zz/','/members/microduck-designs/','AMP2.0','TPU','Parts planning subtotal','does not redistribute']){
  expect(microduckHtml.includes(marker),'Build 12 missing real-robot/sourcing/CAD requirement: '+marker);
 }
+const freenoveHtml=fs.readFileSync(path.join(out,'projects','freenove-ai-voice-companion','index.html'),'utf8');
+const freenoveMember=fs.readFileSync(path.join(out,'members','freenove-designs','index.html'),'utf8');
+for(const marker of ['/members/freenove-designs/','Print the front fit gauge first','13 printable STL models','WideView','/demo/freenove/v42-exploded.png','/demo/freenove/v42-wideview.png','/demo/freenove/freenove-demo-short.mp4']){
+ expect(freenoveHtml.includes(marker),'Freenove missing enclosure requirement: '+marker);
+}
+expect(freenoveMember.includes('noindex,follow')&&freenoveMember.includes('data-design-project="freenove-ai-voice-companion"'),'Freenove member design page and noindex required');
+expect(!freenoveMember.includes('.zip')&&!freenoveHtml.includes('FNK0104N_V4_2_accessible_controls_print_package.zip'),'Protected archive URLs must not appear in public HTML');
+expect(!walk(out).some(f=>f.includes('FNK0104N_V4_2')&&f.toLowerCase().endsWith('.zip')),'Protected Freenove ZIP leaked to public assets');
 const memberPage=fs.readFileSync(path.join(out,'members','microduck-designs','index.html'),'utf8');
 expect(memberPage.includes('MAKHEX')&&memberPage.includes('maker sign-in'),'Private CAD member page must be published');
 expect(!memberPage.includes('Microduck-Print-FrankenDuck-20261015.rar'),'CAD download URL leaked to public page');
