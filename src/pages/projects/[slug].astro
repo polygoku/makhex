@@ -27,6 +27,7 @@ const isOriginal=["freenove-ai-voice-companion","waveshare-ai-watch","zuzu-famil
 const isMicroduck=project.slug==='microduck-robot';
 const isAtomDog=project.slug==='atomdog-quadruped-robot';
 const reference=buildReferences[project.slug];
+const originalMedia=originalProjectMedia[project.slug];
 const guide=projectGuides[project.slug];
 const buildRepo='https://github.com/polygoku/makhex/tree/main/builds/'+project.slug;
 const agentFile='https://github.com/polygoku/makhex/blob/main/builds/'+project.slug+'/README.md';
@@ -49,13 +50,25 @@ const relatedProjects=projects.filter(p=>p.slug!==project.slug).map(p=>({
 ---
 <BaseLayout title={pageSeo.title} description={pageSeo.description} image={pageSeo.image} ogType="article">
 <div class="container breadcrumb"><a href="/">HOME</a><span>/</span><a href="/projects/">PROJECTS</a><span>/</span><span>{project.number}</span></div>
-<section class="project-detail-hero container"><div><span class="eyebrow">MAKHEX PROJECT / {project.number} • {project.eyebrow}</span><h1>{project.title}<span class="heading-star">✳</span></h1><p>{project.summary}</p><div class="project-tag-row"><span>{project.level}</span><span>{project.time}</span><span>{project.category}</span></div><a class="btn btn-primary" href="#bill-of-materials">SEE THE PARTS LIST ↓</a> <a class="btn btn-outline" href={`/projects/${project.slug}.csv`}>DOWNLOAD BOM CSV ↓</a> <a class="btn btn-outline" href={"/cart/"}>{"MAKHEX PARTS CART"} ↗</a> <a class="btn btn-outline" href="#discussion">JOIN DISCUSSION ↓</a>{project.slug==='mosaico-learning-assistant'&&<a class="btn btn-outline" href="#video">WATCH DEMO ▶</a>}{isMicroduck&&<a class="btn btn-outline" href="#microduck-demo">WATCH REAL ROBOT ▶</a>}</div>
-{reference ? <div class="project-detail-poster real-reference-poster">
+<section class="project-detail-hero container"><div><span class="eyebrow">MAKHEX PROJECT / {project.number} • {project.eyebrow}</span><h1>{project.title}<span class="heading-star">✳</span></h1><p>{project.summary}</p><div class="project-tag-row"><span>{project.level}</span><span>{project.time}</span><span>{project.category}</span></div><a class="btn btn-primary" href="#bill-of-materials">SEE THE PARTS LIST ↓</a> <a class="btn btn-outline" href={`/projects/${project.slug}.csv`}>DOWNLOAD BOM CSV ↓</a> <a class="btn btn-outline" href={"/cart/"}>{"MAKHEX PARTS CART"} ↗</a> <a class="btn btn-outline" href="#discussion">JOIN DISCUSSION ↓</a>{project.slug==='mosaico-learning-assistant'&&<a class="btn btn-outline" href="#video">WATCH DEMO ▶</a>}{originalMedia?.video&&<a class="btn btn-outline" href="#original-demo">WATCH REAL PROTOTYPE</a>}{isMicroduck&&<a class="btn btn-outline" href="#microduck-demo">WATCH REAL ROBOT ▶</a>}</div>
+{originalMedia?.video ? <figure class="project-detail-poster original-demo-hero" id="original-demo">
+<video controls playsinline preload="none" poster={originalMedia.image} aria-label={project.title+' real prototype demonstration'} data-original-demo>
+<source src={originalMedia.video} type="video/mp4"/>
+Your browser does not support HTML5 video.
+</video>
+<figcaption>{originalMedia.caption} Credit: {originalMedia.credit}</figcaption>
+</figure> : reference ? <div class="project-detail-poster real-reference-poster">
 <img class="real-reference-photo" src={reference.image} alt={reference.alt} width="1080" height="760" loading="eager"/>
 
 <span class="detail-poster-caption real-reference-poster-caption">Photo credit: {reference.builder}</span>
 </div> : isMicroduck ? <div class="project-detail-poster real-reference-poster microduck-source-hero"><img class="real-reference-photo" src="/demo/microduck/microduck-hero.jpg" alt="Video still of Microduck, the real 15-servo walking robot built by kissqy" width="960" height="540" loading="eager"/><span class="detail-poster-caption real-reference-poster-caption">Real robot demonstration · original creator kissqy</span></div> : isAtomDog ? <div class="project-detail-poster real-reference-poster"><img class="real-reference-photo" src="/demo/atomdog/hero.jpg" alt="Illustration showing AtomDog quadruped concept and named hardware; not a photograph of a MAKHEX-tested robot" width="1440" height="810" loading="eager"/><span class="detail-poster-caption real-reference-poster-caption">MAKHEX illustrative component layout · original AtomDog design by se kino · no prototype claim</span></div> : project.slug==='mosaico-learning-assistant' ? <div class="project-detail-poster build11-approved-hero"><img class="real-reference-photo" src="/demo/build11-english-lifestyle-wide.jpg" alt="AI-generated English learning assistant concept with a handheld touchscreen scanning an algebra worksheet; not a product photo" width="1122" height="701" loading="eager"/><span class="detail-poster-caption">English-language concept illustration · not actual hardware photography</span></div> : <div class="project-detail-poster"><ProjectArtwork project={project}/><span class="detail-poster-caption">{isOriginal?originalProjectMedia[project.slug]?.caption:'Concept sketch · proposed build, not yet bench-verified'}</span></div>}</section>
 <ProjectShowcase project={project}/>
+{originalMedia?.enclosure&&<section class="container content-section" id="printable-enclosure">
+<span class="eyebrow">ORIGINAL MAKER FILES</span><h2>Print the enclosure.</h2>
+<p>Sign in to the member design library and review the supplied README for board revision, print orientation, fasteners, fit checks and license. Printed parts are not included in the hardware kit.</p>
+<a class="btn btn-primary" href={originalMedia.enclosure.url}>{originalMedia.enclosure.label}</a>
+<p><small>License: {originalMedia.enclosure.license}</small></p>
+</section>}
 <AssemblyExplorer project={project} materials={materials}/>
 {project.slug==='mosaico-learning-assistant'&&<section class="container project-demo" id="video">
  <div class="project-demo-intro"><div><span class="eyebrow">BUILD 11 / ON-SITE VIDEO</span><h2>Photo. Choose. Explain. Ask again.</h2><p>Watch an English-language concept walkthrough directly on MAKHEX. This visual simulation illustrates the workflow; it is <strong>not</strong> a recording of working MAKHEX firmware or the original demonstration.</p></div></div>
