@@ -25,3 +25,6 @@ link until the archive and access controls have been verified.
 
 Run the project checks and verify video controls and audio on mobile and
 desktop before separate production release authorization.
+
+## Short demonstration edit
+Removed original interval 15.7-30.4 seconds (14.7 seconds of extended WORKING state). Full recording retained. Edited version is 47.97 seconds, 6,599,108 bytes, with a visible timing-edit disclosure. SHA-256: fa4b16e50afa41a906796790b72389af1c4d68e0649af669a66270a1923475e1. The shorter clip is a presentation edit, not a measured latency improvement.
