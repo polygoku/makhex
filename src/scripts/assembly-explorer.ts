@@ -38,8 +38,16 @@ for(const section of document.querySelectorAll<HTMLElement>('[data-assembly-proj
  async function initialize(){
   if(initialized)return;initialized=true;
   const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
-  if(connection?.saveData){if(status)status.textContent='3D loading skipped to save data. All components remain selectable.';return;}
+  if(connection?.saveData){if(viewer.dataset.cadSource){const s=section.querySelector("[data-cad-status]");if(s)s.textContent="Interactive CAD skipped to save data. The original CAD illustration is shown.";}if(status)status.textContent='3D loading skipped to save data. All components remain selectable.';return;}
   try{
+   if(viewer.dataset.cadSource){
+    const {initializeFreenoveCad}=await import('./freenove-cad-viewer');
+    const cad=await initializeFreenoveCad(section,viewer,viewer.dataset.cadSource,select);
+    resetView=cad.reset;
+    explodeView=cad.explode;
+    selectMesh=cad.selectHardware;
+    return;
+   }
    const THREE=await import('three');
    const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
    const scene=new THREE.Scene();scene.background=new THREE.Color(0x172b22);

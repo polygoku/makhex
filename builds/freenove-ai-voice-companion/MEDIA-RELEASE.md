@@ -26,3 +26,7 @@ Print the fit gauge first. Full assembled enclosure and WideView bezel remain un
 
 ## Short demonstration edit
 Removed original interval 15.7-30.4 seconds (14.7 seconds of extended WORKING state). Full recording retained. Edited version is 47.97 seconds, 6,599,108 bytes, with a visible timing-edit disclosure. SHA-256: fa4b16e50afa41a906796790b72389af1c4d68e0649af669a66270a1923475e1. The shorter clip is a presentation edit, not a measured latency improvement.
+
+## Interactive enclosure preview
+
+Build 16's existing 3D explorer uses the owner V4.2 STL-derived meshes rather than the generic BOM schematic. The reproducible scripts/build-freenove-preview.py conversion verifies the original archive hashes, applies the original SCAD placement transforms, and creates a reduced, normalized display-only mesh (0.5 mm vertex clustering). Standard and WideView bezels, exploded/assembled views, and printed-part inspection are available. PCB/display geometry is an illustrative envelope; the original fabrication ZIPs remain members-only. Physical assembly fit and button actuation remain unverified.

@@ -10,6 +10,7 @@ interface MaterialView{
 }
 interface Props{project:Project;materials:MaterialView[]}
 const {project,materials}=Astro.props;
+const realCad=project.slug==='freenove-ai-voice-companion';
 const parts=materials.map(m=>({
  slug:m.slug,qty:m.qty,title:m.product?.title??m.slug,why:m.why,
  qualification:m.qualification.status,
@@ -18,16 +19,16 @@ const parts=materials.map(m=>({
 ---
 <section class="container assembly-section" id="assembly-explorer" aria-labelledby={'assembly-title-'+project.slug} data-assembly-project={project.slug}>
  <div class="assembly-heading">
-  <div><span class="eyebrow">INTERACTIVE / COMPONENT MAP</span><h2 id={'assembly-title-'+project.slug}>Explore the build in 3D.</h2>
-   <p>Drag to orbit the system diagram. Select a component to locate it in the bill of materials and request it from MAKHEX.</p>
+  <div><span class="eyebrow">{realCad?'INTERACTIVE / ORIGINAL ENCLOSURE CAD':'INTERACTIVE / COMPONENT MAP'}</span><h2 id={'assembly-title-'+project.slug}>Explore the build in 3D.</h2>
+   <p>{realCad?'Rotate the original V4.2 enclosure, switch to an exploded view, or compare the optional WideView bezel. Select a printed part to inspect it.':'Drag to orbit the system diagram. Select a component to locate it in the bill of materials and request it from MAKHEX.'}</p>
   </div>
-  <span class="assembly-bom-stamp">{materials.length} TYPES / {project.materials.reduce((n,m)=>n+m.qty,0)} ITEMS</span>
+  <span class="assembly-bom-stamp">{realCad?"V4.2 / 13 PRINTABLE MODELS":materials.length+" TYPES / "+project.materials.reduce((n,m)=>n+m.qty,0)+" ITEMS"}</span>
  </div>
  <div class="assembly-layout">
   <div class="assembly-render-column">
-    <div class="assembly-viewer" data-assembly-viewer data-project={project.slug} data-parts={JSON.stringify(parts)} role="group" aria-label={'Illustrative 3D component map for '+project.title}>
+    <div class="assembly-viewer" data-assembly-viewer data-project={project.slug} data-parts={JSON.stringify(parts)} role="group" data-cad-source={realCad?'/demo/freenove/v42-viewer.json':undefined} aria-label={(realCad?'Interactive original enclosure preview for ':'Illustrative 3D component map for ')+project.title}>
       <div class="assembly-placeholder" data-assembly-fallback>
-        <svg viewBox="0 0 500 300" width="100%" height="100%" aria-hidden="true">
+        {realCad?<img class="cad-fallback-image" src="/demo/freenove/v42-exploded.png" alt="Original V4.2 enclosure exploded CAD view" loading="lazy"/>:<svg viewBox="0 0 500 300" width="100%" height="100%" aria-hidden="true">
           <defs><pattern id={'assembly-grid-'+project.number} width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#a3bfa6" stroke-opacity=".2"/></pattern></defs>
           <rect width="500" height="300" fill="#142820"/><rect width="500" height="300" fill={'url(#assembly-grid-'+project.number+')'}/>
           <path d="M250 100L360 158 250 218 140 158Z" fill="#5f916d" stroke="#d2e7b0" stroke-width="3"/>
@@ -35,15 +36,21 @@ const parts=materials.map(m=>({
           <circle cx="250" cy="172" r="17" fill="#eeba76"/><circle cx="250" cy="172" r="6" fill="#263a2a"/>
           <path d="M140 158L80 95M360 158L421 95M250 218L250 270" stroke="#afbf9a" stroke-dasharray="5 7" stroke-width="2"/>
           <circle cx="80" cy="95" r="17" fill="#eeba76"/><circle cx="421" cy="95" r="17" fill="#eeba76"/>
-        </svg>
-        <span>Interactive component diagram loads when visible</span>
+        </svg>}
+        <span>{realCad?"Original V4.2 CAD preview ? interactive model loads when visible":"Interactive component diagram loads when visible"}</span>
       </div>
     </div>
-    <div class="assembly-toolbar"><span>SCHEMATIC TOPOLOGY · NOT ORIGINAL CAD</span><div><button type="button" data-assembly-reset aria-label="Reset 3D view">Reset view</button><button type="button" data-assembly-explode aria-pressed="false">Explode view</button></div></div>
-    <p class="assembly-accuracy">This 3D visualization is a schematic component map, not a dimensionally accurate assembly, wiring diagram, manufacturer model, or proof of physical compatibility. Use the credited upstream CAD and electrical drawings for fabrication.</p>
+    <div class="assembly-toolbar"><span>{realCad?"ORIGINAL STL-DERIVED DISPLAY MESH":"SCHEMATIC TOPOLOGY ? NOT ORIGINAL CAD"}</span><div><button type="button" data-assembly-reset aria-label="Reset 3D view">Reset view</button><button type="button" data-assembly-explode aria-pressed="false">Explode view</button></div></div>
+    {realCad?<div class="cad-inspect">
+      <div class="cad-inspect-controls"><label>Front bezel <select data-cad-variant><option value="standard">Standard bezel</option><option value="wideview">WideView bezel</option></select></label>
+      <label>Inspect printed part <select data-cad-part><option value="all">All parts</option><option value="shell">Tapered shell</option><option value="bezel">Front bezel</option><option value="rear">Rear cover</option><option value="power">Power plate</option><option value="buttons">BOOT / RESET rods</option><option value="keepers">Button keepers</option><option value="feet">Rear feet</option><option value="tray">Speaker tray</option></select></label></div>
+      <p data-cad-status role="status" aria-live="polite">Loading original enclosure preview?</p>
+      <a class="btn btn-outline" href="/members/freenove-designs/">DOWNLOAD ORIGINAL PRINT FILES / SIGN IN</a>
+      <p class="assembly-accuracy">Reduced, normalized preview meshes are derived from the owner?s original STLs, using the OpenSCAD assembly positions. The display/PCB is an illustrative envelope, not manufacturer CAD. The preview is not intended for printing or fit verification. Print the supplied fit gauge first; full assembly and WideView fit are unverified. Printed parts are not purchasable components.</p>
+    </div>:<p class="assembly-accuracy">This 3D visualization is a schematic component map, not a dimensionally accurate assembly, wiring diagram, manufacturer model, or proof of physical compatibility. Use the credited upstream CAD and electrical drawings for fabrication.</p>}
   </div>
   <div class="assembly-part-panel">
-    <div class="assembly-panel-top"><span class="eyebrow">COMPONENT INDEX</span><span>SELECT PART ↗</span></div>
+    <div class="assembly-panel-top"><span class="eyebrow">{realCad?"HARDWARE BOM":"COMPONENT INDEX"}</span><span>SELECT PART ↗</span></div>
     <div class="assembly-selected" aria-live="polite" data-assembly-selected>Select a component to inspect its function and sourcing status.</div>
     <ol class="assembly-part-list">
      {materials.map((m,i)=><li>
