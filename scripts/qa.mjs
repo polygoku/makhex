@@ -159,6 +159,14 @@ for(const marker of ['Microduck','kissqy','/demo/microduck/microduck-hero.jpg','
 }
 const freenoveHtml=fs.readFileSync(path.join(out,'projects','freenove-ai-voice-companion','index.html'),'utf8');
 const freenoveMember=fs.readFileSync(path.join(out,'members','freenove-designs','index.html'),'utf8');
+expect(freenoveHtml.includes('data-cad-source="/demo/freenove/v42-viewer.json"'),'Freenove explorer must use the original CAD-derived preview');
+expect(freenoveHtml.includes('ORIGINAL STL-DERIVED DISPLAY MESH'),'Original CAD preview provenance required');
+expect(freenoveHtml.includes('data-cad-variant')&&freenoveHtml.includes('data-cad-part'),'Freenove CAD controls missing');
+const cadPreview=JSON.parse(fs.readFileSync(path.join(out,'demo','freenove','v42-viewer.json'),'utf8'));
+expect(cadPreview.project==='freenove-ai-voice-companion'&&cadPreview.version===1,'Wrong CAD preview manifest');
+expect(cadPreview.parts.length===9&&cadPreview.parts.every(p=>p.indices.length>0&&p.positions.length>0&&/^[a-f0-9]{64}$/.test(p.sourceSha256)),'Original enclosure mesh set incomplete');
+expect(cadPreview.parts.some(p=>p.id==='shell'&&p.sourceTriangles===5906)&&cadPreview.parts.some(p=>p.id==='rear'&&p.sourceTriangles===7888)&&cadPreview.parts.some(p=>p.id==='wideview'&&p.sourceTriangles===1600),'Original V4.2 source meshes must remain represented');
+
 for(const marker of ['/members/freenove-designs/','Print the front fit gauge first','13 printable STL models','WideView','/demo/freenove/v42-exploded.png','/demo/freenove/v42-wideview.png','/demo/freenove/freenove-demo-short.mp4']){
  expect(freenoveHtml.includes(marker),'Freenove missing enclosure requirement: '+marker);
 }
