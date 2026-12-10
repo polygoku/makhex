@@ -24,6 +24,7 @@ export function getStaticPaths(){return projects.map(project=>({params:{slug:pro
 interface Props{project:Project}
 const {project}=Astro.props;
 const isOriginal=["freenove-ai-voice-companion","waveshare-ai-watch","zuzu-family-companion"].includes(project.slug);
+const isFreenove=project.slug==='freenove-ai-voice-companion';
 const isMicroduck=project.slug==='microduck-robot';
 const isAtomDog=project.slug==='atomdog-quadruped-robot';
 const reference=buildReferences[project.slug];
@@ -39,7 +40,8 @@ const plannedPartsSubtotal=materials.reduce((sum,m)=>sum+(m.planned?.plannedReta
 const missingParts=projectBomMissingParts[project.slug]??[];
 const total=project.materials.reduce((n,m)=>n+m.qty,0);
 const qualification=projectQualification(project);
-const pageSeo=projectSeo(project);
+const baseSeo=projectSeo(project);
+const pageSeo=isFreenove?{...baseSeo,description:"See what the Freenove FNK0104N handles on its ESP32-S3, when a Muse voice call needs Wi-Fi, and what the prototype test verified."}:baseSeo;
 const ld=projectStructuredData(project,pageSeo.image);
 const trail=breadcrumbs([{name:'Home',path:'/'},{name:'Projects',path:'/projects/'},{name:project.title,path:'/projects/'+project.slug+'/'}]);
 const relatedProjects=projects.filter(p=>p.slug!==project.slug).map(p=>({
@@ -97,6 +99,15 @@ Your browser does not support HTML5 video.
 </section>}
 {isMicroduck&&<MicroduckResources/>}
 {isAtomDog&&<AtomDogResources/>}
+{isFreenove&&<section class="container content-section" aria-labelledby="freenove-local-wake" style="margin-block:2rem">
+<h2 id="freenove-local-wake">Does Hey Muse run locally on the Freenove ESP32-S3?</h2>
+<p>Yes. On this MAKHEX build for the Freenove FNK0104N, the ESP32-S3 listens for <strong>“Hey Muse”</strong> on the board itself. It doesn’t need to send the wake phrase to a phone or the cloud to recognize it. The phone is used for initial pairing, not as the audio relay for each conversation.</p>
+<h3>What happens after the wake word?</h3>
+<p>Once the board recognizes the phrase, it tries to open a live call with Muse over Wi-Fi. Wait for <strong>Listening</strong> on the display before saying your request. The wake phrase and audio buffered before the call are not sent as call audio. Once the call opens, your conversation goes to the Muse service for processing and the reply comes back to the board. Local wake detection does not make this an offline voice assistant.</p>
+<h3>What did we actually test?</h3>
+<p>On the FNK0104N prototype, a synthesized “Hey Muse” triggered a live call, hang-up worked, and the wake setting persisted across reboot. That bench test did not measure how often the device wakes up by mistake in a real room. If you’re testing at home, try ordinary conversation or TV audio separately from deliberate wake attempts. Record false wakes and missed phrases separately, and note the distance and background noise so you can repeat the test.</p>
+<p><a href="https://github.com/polygoku/makhex/blob/main/builds/freenove-ai-voice-companion/freenove-hey-muse-live.md">Read the build and validation notes</a> for the tested configuration.</p>
+</section>}
 <section class="container guide-intro"><div class="content-section"><span class="eyebrow">WHAT YOU WILL MAKE</span><h2>The idea, in practice.</h2><p class="guide-overview">{guide.overview}</p><div class="guide-use-cases"><h3>Where it is useful</h3><ul>{guide.useCases.map(item=><li>{item}</li>)}</ul></div></div><div class="guide-links"><span class="eyebrow">SOURCE AND WALKTHROUGH</span><h3>Build with an open repo.</h3>{guide.source?<p>{isOriginal?'MAKHEX original community build. Read the source, evidence and licensing boundaries; this is not a finished commercial product.':'Engineering source and license details are in our GitHub build notes. This is a research build, not a finished MAKHEX product.'}</p>:<p>MAKHEX is a proposed adaptation. Reference media is credited to its original creator, not a claim of a finished MAKHEX prototype.</p>}<a class="btn btn-primary" href={buildRepo} target="_blank" rel="noopener noreferrer">MAKHEX PROJECT REPO →</a><a class="btn btn-outline" href={agentFile} target="_blank" rel="noopener noreferrer">AI AGENT BUILD INSTRUCTIONS ↗</a>{isOriginal&&guide.source&&<a class="text-link" href={guide.source.url} target="_blank" rel="noopener noreferrer">PUBLIC UPSTREAM / PORT SOURCE ↗</a>}{reference&&<a class="text-link" href={reference.sourceUrl} target="_blank" rel="noopener noreferrer">ORIGINAL CREATOR REPO ↗</a>}{guide.video&&!guide.source&&<a class="text-link" href={guide.video.url} target="_blank" rel="noopener noreferrer">WATCH ORIGINAL BUILD VIDEO ↗</a>}{guide.video&&!guide.source&&<small>Video by {guide.video.creator}; it demonstrates the creator's hardware, not this MAKHEX kit.</small>}</div></section>
 <section class="container project-body-grid"><div><div class="content-section" id="bill-of-materials"><span class="eyebrow">01 / BILL OF MATERIALS</span><h2>What goes in.</h2>
 {project.slug==='mosaico-learning-assistant' ? <MosaicoHardwareBOM/> : <><div class="bom-table"><div class="bom-row bom-heading"><span>COMPONENT</span><span>ROLE</span><span>QTY / ADD</span></div>{materials.map(m=><div class="bom-row" data-bom-mode="MAKHEX_REQUEST" data-bom-part={m.slug}>
