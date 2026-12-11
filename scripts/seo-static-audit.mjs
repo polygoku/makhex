@@ -21,6 +21,14 @@ function expect(ok,label) {
  checked++;
  if (!ok) {failures++;console.error('FAIL  '+label);}
 }
+const home=read('index.html');
+const graphs=[...home.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
+const organization=graphs.flatMap(g=>g['@graph']||[g]).find(g=>g['@type']==='Organization');
+expect(organization?.sameAs?.includes('https://github.com/polygoku/makhex'),'official MAKHEX GitHub identity');
+expect(organization?.['@id']===site+'/#organization','stable organization ID');
+expect(read('robots.txt').includes('User-agent: GPTBot\nDisallow: /'),'training crawler GPTBot disallowed');
+expect(read('robots.txt').includes('User-agent: ClaudeBot\nDisallow: /'),'training crawler ClaudeBot disallowed');
+expect(!read('robots.txt').includes('User-agent: OAI-SearchBot'),'AI search uses public wildcard policy');
 expect(urls.length>=50,'indexable URL inventory (>=50 URLs, including new ESP32 article)');
 expect(new Set(urls).size===urls.length,'sitemap URLs are unique');
 expect(urls.includes(site+'/blog/esp32-project-ideas/'),'new ESP32 article appears in sitemap');
