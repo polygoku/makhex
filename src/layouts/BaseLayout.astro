@@ -4,12 +4,13 @@ import Footer from '../components/Footer.astro';
 import '../styles/global.css';
 import '../styles/workbench.css';
 import '../styles/showroom.css';
-interface Props{title?:string;description?:string;noindex?:boolean;image?:string;ogType?:'website'|'article';}
+interface Props{title?:string;description?:string;noindex?:boolean;image?:string;imageAlt?:string;ogType?:'website'|'article';}
 const {
  title='MAKHEX — ESP32 Projects, Robotics & Maker Parts',
  description='Discover ESP32 projects, DIY robotics and electronics build plans with component lists and MAKHEX parts checkout.',
  noindex=false,
  image='/og.png',
+ imageAlt='MAKHEX maker projects and component guides',
  ogType='website'
 }=Astro.props;
 const canonical=new URL(Astro.url.pathname,Astro.site).href;
@@ -30,8 +31,8 @@ const organization={
 <link rel="canonical" href={canonical}/><link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
 <meta property="og:type" content={ogType}/><meta property="og:locale" content="en_US"/><meta property="og:title" content={title}/>
 <meta property="og:site_name" content="MAKHEX"/><meta property="og:description" content={description}/>
-<meta property="og:image" content={socialImage}/><meta property="og:image:alt" content="MAKHEX maker projects and component guides"/><meta property="og:url" content={canonical}/>
-<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title}/><meta name="twitter:description" content={description}/><meta name="twitter:image" content={socialImage}/>
+<meta property="og:image" content={socialImage}/><meta property="og:image:alt" content={imageAlt}/><meta property="og:url" content={canonical}/>
+<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title}/><meta name="twitter:description" content={description}/><meta name="twitter:image" content={socialImage}/><meta name="twitter:image:alt" content={imageAlt}/>
 <title>{title}</title>
 {homepage&&<script type="application/ld+json" set:html={JSON.stringify(organization)}/>}
 </head><body><a class="skip-link" href="#main-content">Skip to content</a><Header/><div class="cart-toast" data-cart-flash role="status" aria-live="polite"></div><main id="main-content"><slot/></main><Footer/><script is:inline src="/scripts/maker-cart.js?v=maker-request-20261122"></script><script is:inline src="/scripts/makhex-metrics.js?v=checkout-start-20261123"></script></body></html>

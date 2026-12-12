@@ -50,7 +50,7 @@ const relatedProjects=projects.filter(p=>p.slug!==project.slug).map(p=>({
     p.tech.filter(tech=>project.tech.includes(tech)).length
 })).sort((a,b)=>b.score-a.score).filter(item=>item.score>0).slice(0,3).map(item=>item.project);
 ---
-<BaseLayout title={pageSeo.title} description={pageSeo.description} image={pageSeo.image} ogType="article">
+<BaseLayout title={pageSeo.title} description={pageSeo.description} image={pageSeo.image} imageAlt={pageSeo.imageAlt} ogType="article">
 <div class="container breadcrumb"><a href="/">HOME</a><span>/</span><a href="/projects/">PROJECTS</a><span>/</span><span>{project.number}</span></div>
 <section class="project-detail-hero container"><div><span class="eyebrow">MAKHEX PROJECT / {project.number} • {project.eyebrow}</span><h1>{project.title}<span class="heading-star">✳</span></h1><p>{project.summary}</p><div class="project-tag-row"><span>{project.level}</span><span>{project.time}</span><span>{project.category}</span></div><a class="btn btn-primary" href="#bill-of-materials">SEE THE PARTS LIST ↓</a> <a class="btn btn-outline" href={`/projects/${project.slug}.csv`}>DOWNLOAD BOM CSV ↓</a> <a class="btn btn-outline" href={"/cart/"}>{"MAKHEX PARTS CART"} ↗</a> <a class="btn btn-outline" href="#discussion">JOIN DISCUSSION ↓</a>{project.slug==='mosaico-learning-assistant'&&<a class="btn btn-outline" href="#video">WATCH DEMO ▶</a>}{originalMedia?.video&&<a class="btn btn-outline" href="#original-demo">WATCH REAL PROTOTYPE</a>}{originalMedia?.enclosure&&<a class="btn btn-outline" href="#printable-enclosure">3D PRINT FILES</a>}{isMicroduck&&<a class="btn btn-outline" href="#microduck-demo">WATCH REAL ROBOT ▶</a>}</div>
 {originalMedia?.video ? <figure class="project-detail-poster original-demo-hero" id="original-demo">

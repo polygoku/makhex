@@ -52,6 +52,10 @@ for(const url of urls) {
  expect(desc.length>=55 && desc.length<=225,'meaningful description: '+path);
  expect(canonical===url,'canonical URL matches sitemap: '+path);
  expect(/<h1(?:\s|>)/.test(html),'page has H1: '+path);
+ const alt = html.match(/<meta property="og:image:alt" content="([^"]+)"/)?.[1];
+ const twitterAlt = html.match(/<meta name="twitter:image:alt" content="([^"]+)"/)?.[1];
+ expect(Boolean(alt?.trim()) && alt === twitterAlt,'consistent social image descriptions: '+path);
+ if(img !== site+'/og.png') expect(alt !== 'MAKHEX maker projects and component guides','specific image description: '+path);
  expect(img.startsWith(site+'/'),'absolute social image: '+path);
  if(img.startsWith(site+'/')) expect(existsSync(join(dist,new URL(img).pathname.slice(1))),'social image exists: '+path);
  expect(!/name="robots" content="noindex/.test(html),'indexable route not noindexed: '+path);

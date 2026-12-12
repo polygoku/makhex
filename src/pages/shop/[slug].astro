@@ -30,7 +30,7 @@ const ld=componentStructuredData(product,pageSeo.image);
 const trail=breadcrumbs([{name:'Home',path:'/'},{name:'Components',path:'/shop/'},{name:product.title,path:'/shop/'+product.slug+'/'}]);
 const labels:Record<string,string>={EXACT_SPEC:'Exact model / stated dimensions',SELECT_VARIANT:'Select matching option',COMPATIBILITY_REVIEW:'Check compatibility',CUSTOM_ORDER:'Custom fabrication request'};
 ---
-<BaseLayout title={pageSeo.title} description={pageSeo.description} image={pageSeo.image} ogType="article">
+<BaseLayout title={pageSeo.title} description={pageSeo.description} image={pageSeo.image} imageAlt={pageSeo.imageAlt} ogType="article">
   <div class="container breadcrumb">
     <a href="/">HOME</a><span>/</span><a href="/shop/">COMPONENTS</a><span>/</span><span>{product.title.toUpperCase()}</span>
   </div>
