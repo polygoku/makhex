@@ -1,7 +1,7 @@
 import type {Project} from '../data/projects';
 import type {Product} from '../data/products';
 import {buildReferences} from '../data/build-references';
-import {originalProjectMedia} from '../data/original-media';
+import {originalHardwareMedia, originalProjectMedia} from '../data/original-media';
 
 const origin = 'https://makhex.com';
 export const absoluteSiteUrl = (path: string) => new URL(path, origin).href;
@@ -70,7 +70,11 @@ export function projectSeo(project: Project) {
     (project.slug === 'atomdog-quadruped-robot' ? '/demo/atomdog/hero.jpg' :
     project.slug === 'microduck-robot' ? '/demo/microduck/microduck-hero.jpg' :
     project.slug === 'mosaico-learning-assistant' ? '/demo/build11-english-lifestyle-wide.jpg' : '/og.png');
-  return {...copy, image};
+  const imageAlt = originalProjectMedia[project.slug]?.caption ?? buildReferences[project.slug]?.alt ??
+    (image === '/og.png' ? undefined : project.slug === 'mosaico-learning-assistant'
+      ? 'Concept illustration of the ESP-Mosaico photo and voice learning assistant'
+      : 'Reference image for ' + project.title);
+  return {...copy, image, imageAlt};
 }
 
 export function componentSeo(product: Product, usedBy: Project[]) {
@@ -79,7 +83,11 @@ export function componentSeo(product: Product, usedBy: Project[]) {
   const full = product.title + ': ' + product.descriptor + '.' + related +
     ' Review specs and add parts to your MAKHEX cart; supplier qualification pending.';
   const description = full.length <= 160 ? full : full.slice(0, 157).replace(/\s+\S*$/, '') + '…';
-  return {title, description, image: '/product-media/' + product.slug + '.jpg'};
+  const imageAlt = originalHardwareMedia[product.slug]?.caption ??
+    (['microduck-hat','microduck-imu'].includes(product.slug)
+      ? 'PCB layout for ' + product.title + ', not an assembled product'
+      : 'Component reference image for ' + product.title + '. Check the exact variant before ordering.');
+  return {title, description, imageAlt, image: '/product-media/' + product.slug + '.jpg'};
 }
 
 export function breadcrumbs(items: {name: string; path: string}[]) {
