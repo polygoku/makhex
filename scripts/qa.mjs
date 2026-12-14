@@ -167,7 +167,7 @@ expect(cadPreview.project==='freenove-ai-voice-companion'&&cadPreview.version===
 expect(cadPreview.parts.length===9&&cadPreview.parts.every(p=>p.indices.length>0&&p.positions.length>0&&/^[a-f0-9]{64}$/.test(p.sourceSha256)),'Original enclosure mesh set incomplete');
 expect(cadPreview.parts.some(p=>p.id==='shell'&&p.sourceTriangles===5906)&&cadPreview.parts.some(p=>p.id==='rear'&&p.sourceTriangles===7888)&&cadPreview.parts.some(p=>p.id==='wideview'&&p.sourceTriangles===1600),'Original V4.2 source meshes must remain represented');
 
-for(const marker of ['/members/freenove-designs/','Print the front fit gauge first','13 printable STL models','WideView','/demo/freenove/v42-exploded.png','/demo/freenove/v42-wideview.png','/demo/freenove/freenove-demo-short.mp4']){
+for(const marker of ['/members/freenove-designs/','front fit gauge</strong>, not the full enclosure','href="#assembly-explorer"','have not been physically fit-tested','Freenove FNK0104N Voice Companion &amp; Print Files | MAKHEX','13 printable STL models','WideView','/demo/freenove/v42-exploded.png','/demo/freenove/v42-wideview.png','/demo/freenove/freenove-demo-short.mp4']){
  expect(freenoveHtml.includes(marker),'Freenove missing enclosure requirement: '+marker);
 }
 expect(freenoveMember.includes('noindex,follow')&&freenoveMember.includes('data-design-project="freenove-ai-voice-companion"'),'Freenove member design page and noindex required');
