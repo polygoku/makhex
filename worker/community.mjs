@@ -4,15 +4,9 @@ import {handleMicroduckDesignApi} from './microduck-design-downloads.mjs';
 import {handleFreenoveDesignApi} from './freenove-design-downloads.mjs';
 import {checkoutApi} from './checkout.mjs';
 import {metricsApi} from './metrics.mjs';
-const SLUGS = new Set([
-  "touch-weather-station","voice-command-node","tiny-ble-presence",
-  "plant-health-monitor","camera-event-trigger","epaper-desk-calendar",
-  "indoor-voc-explorer","rgb-matrix-clock","espnow-remote","smart-desk-button",
-  "mosaico-learning-assistant",
-  "microduck-robot",
-  "atomdog-quadruped-robot",
-  "freenove-ai-voice-companion","waveshare-ai-watch","zuzu-family-companion",
-]);
+import {builds} from './builds.mjs';
+import {checkoutCatalog} from './checkout-catalog.mjs';
+export const SLUGS = new Set(Object.keys(checkoutCatalog.projectParts));
 const DAY = 86400000;
 const json = (obj, status=200, extra={}) => new Response(JSON.stringify(obj), {
   status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",
@@ -198,6 +192,9 @@ async function moderate(req,env,path){
 async function api(req,env){
  const path=new URL(req.url).pathname.replace(/\/$/,"");
  if(!env.COMMUNITY_DB)return err(503,"Community database unavailable");
+ const route=path.slice('/api/v1/community'.length);
+ if(path.startsWith('/api/v1/community/') && /^\/(moderation\/)?builds(\/|$)/.test(route))
+   return builds(req,env,route,{json,err,authAgent,getMakerSession,bodyJSON,limit,constantEqual});
  if(path.startsWith('/api/v1/checkout/'))return checkoutApi(req,env,{verifyTurnstile,ipKey,limit});
  if(path.startsWith('/api/v1/metrics/'))return metricsApi(req,env,{ipKey,limit});
  if(path==="/api/v1/community/health" && req.method==="GET")

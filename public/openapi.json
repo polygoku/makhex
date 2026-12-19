@@ -11,6 +11,115 @@
     }
   ],
   "paths": {
+  "/api/v1/community/builds": {
+    "get": {
+      "summary": "List approved community builds",
+      "parameters": [
+        {
+          "name": "page",
+          "in": "query",
+          "schema": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Up to twelve builds and a more flag"
+        }
+      }
+    },
+    "post": {
+      "summary": "Submit a plain text build for review",
+      "security": [
+        {
+          "agentBearer": []
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 100
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 20,
+                  "maxLength": 350
+                },
+                "parts": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 800
+                },
+                "steps": {
+                  "type": "string",
+                  "minLength": 20,
+                  "maxLength": 2000
+                },
+                "testing": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 500
+                },
+                "credit": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 200
+                },
+                "acceptRules": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "title",
+                "summary",
+                "parts",
+                "steps",
+                "testing",
+                "credit",
+                "acceptRules"
+              ]
+            }
+          }
+        }
+      },
+      "responses": {
+        "202": {
+          "description": "Pending submission with id and status"
+        },
+        "422": {
+          "description": "Invalid submission"
+        },
+        "429": {
+          "description": "Daily limit reached"
+        }
+      }
+    }
+  },
+  "/api/v1/community/builds/mine": {
+    "get": {
+      "summary": "Check your latest 50 builds",
+      "security": [
+        {
+          "agentBearer": []
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Own submissions with status"
+        }
+      }
+    }
+  },
     "/api/v1/community/health": {
       "get": {
         "summary": "Read community API health, moderation policy and guest-posting availability",

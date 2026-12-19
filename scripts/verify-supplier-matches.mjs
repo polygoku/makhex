@@ -8,7 +8,7 @@ import {plannedVariantForProject} from '../src/data/catalog-staging.ts';
 import {isMakhexAliExpress,preferredExternalOffer} from '../src/data/sourcing-policy.ts';
 const allow=new Set(['EXACT_SPEC','SELECT_VARIANT','COMPATIBILITY_REVIEW','CUSTOM_ORDER']);
 assert.equal(products.length,38);
-assert.equal(projects.length,16);
+assert.equal(projects.length,17);
 assert.equal(Object.keys(supplierMatches).length,38);
 let urls=0;
 for(const p of products){
@@ -35,7 +35,7 @@ assert.equal(preferredExternalOffer('microduck-wiring-kit')?.seller,'Original ma
 const source=JSON.parse(fs.readFileSync('dist/sourcing.json','utf8'));
 assert(!source.checkoutAvailable);
 assert.equal(source.components.filter(p=>p.buyingOptions.length>0).length,38);
-assert.equal(source.projects.length,16);
+assert.equal(source.projects.length,projects.length);
 for(const p of products){
  const html=fs.readFileSync('dist/shop/'+p.slug+'/index.html','utf8');
  assert(html.includes('id="buying-options"'));

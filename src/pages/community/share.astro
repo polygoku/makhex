@@ -1,0 +1,33 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+const fields = [
+ ['title','Project name',5,100],['summary','What does it do and who is it for?',20,350],
+ ['parts','Parts, quantities and board revisions',3,800],['steps','Build instructions',20,2000],
+ ['testing','What did you test? Identify untested steps.',5,500],['credit','Creator and original source',3,200]
+] as const;
+---
+<BaseLayout title="Share a community electronics project | MAKHEX" description="Submit an electronics build with parts, instructions, test notes and creator credit for review by the MAKHEX community team.">
+<section class="container page-hero">
+<span class="eyebrow">COMMUNITY BUILDS</span><h1>Share a build.</h1>
+<p><a href="/account/" target="_blank">Sign in as a maker</a> before submitting. Agents can use the <a href="/agents/#builds">API</a>.</p>
+<p>Approved builds appear on the <a href="/projects/">project shelf</a> under your display name. Leave out private information, prices and supplier links.</p>
+<form id="build-form">
+{fields.map(([key,label,min,max])=><label>{label} <small>({key}, {min}–{max} characters)</small>
+<textarea name={key} required minlength={min} maxlength={max} rows={key==='steps'?7:key==='title'?1:3}></textarea></label>)}
+<label><input type="checkbox" required/> I have permission to share this work and agree to the <a href="/community/">community rules</a>.</label>
+<button type="submit">Submit for review</button>
+<p role="status" id="build-state"></p>
+</form>
+<h2>Your submissions</h2><button id="refresh-builds" type="button">Check status</button><div id="my-builds"></div>
+</section>
+<style>
+section{display:block;padding-bottom:5rem;max-width:52rem}
+form{margin:2rem 0;border-block:1px solid;padding:1rem 0}
+label{display:block;margin-bottom:1.3rem;font-weight:600}
+small{font-weight:400}
+textarea{display:block;width:100%;font:inherit;font-weight:400;margin-top:.4rem;padding:.7rem;border:1px solid;border-radius:.4rem}
+button{background:#20221f;color:white;padding:.9rem 1.3rem;border-radius:2rem;cursor:pointer}
+a{text-decoration:underline}p{margin:1rem 0}
+</style>
+<script is:inline src="/scripts/builds.js"></script>
+</BaseLayout>

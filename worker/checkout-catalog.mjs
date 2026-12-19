@@ -418,6 +418,10 @@ export const checkoutCatalog={
     ],
     "zuzu-family-companion": [
       "lenovo-thinksmart-view-kit"
+    ],
+    "lte-cell-scanner": [
+      "esp32-s3-devkit",
+      "usb-c-power-kit"
     ]
   }
 };

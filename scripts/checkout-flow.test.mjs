@@ -61,7 +61,7 @@ const validBody=()=>({
 });
 test('all 38 catalog products are requestable without implying supplier qualification or payment',()=>{
  assert.equal(Object.keys(checkoutCatalog.parts).length,38);
- assert.equal(Object.keys(checkoutCatalog.projectParts).length,16);
+ assert.equal(Object.keys(checkoutCatalog.projectParts).length,17);
  const bundle=checkoutInternals.validateLines([
   {slug:'feetech-hd1910',option:checkoutCatalog.parts['feetech-hd1910'].variants[0],quantity:15,project:'microduck-robot'},
   {slug:'bearing-et2216',option:checkoutCatalog.parts['bearing-et2216'].variants[0],quantity:12,project:'microduck-robot'}
