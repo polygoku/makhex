@@ -1,0 +1,43 @@
+export async function showModel(button:HTMLButtonElement,url:string){
+ const [T,{OrbitControls},{STLLoader}]=await Promise.all([import('three'),import('three/examples/jsm/controls/OrbitControls.js'),import('three/examples/jsm/loaders/STLLoader.js')]);
+ const bytes=await (await fetch(url)).arrayBuffer();
+ if(bytes.byteLength<134||bytes.byteLength>4194304||84+50*new DataView(bytes).getUint32(80,true)!==bytes.byteLength)throw Error();
+ const geometry=new STLLoader().parse(bytes);
+ geometry.center();
+ geometry.computeBoundingSphere();
+ const radius=geometry.boundingSphere!.radius;
+ if(!radius||!Number.isFinite(radius))throw Error();
+ geometry.scale(1/radius,1/radius,1/radius);
+ geometry.computeVertexNormals();
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.01,100);
+ camera.position.set(2,1.6,2.5);
+ const material=new T.MeshStandardMaterial({color:0xe27745,side:T.DoubleSide});
+ const mesh=new T.Mesh(geometry,material);
+ mesh.rotation.x=-Math.PI/2;
+ const light=new T.DirectionalLight(0xffffff,2);
+ light.position.set(3,5,4);
+ scene.add(mesh,new T.HemisphereLight(0xffffff,0x555566,2),light);
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+ renderer.setSize(720,720,false);
+ const canvas=renderer.domElement;
+ canvas.className='build-attachment';
+ canvas.style.width='min(100%, 24rem)';
+ canvas.setAttribute('aria-label','3D model. Drag to rotate and pinch to zoom.');
+ button.after(canvas);
+ const controls=new OrbitControls(camera,canvas);
+ controls.minDistance=1.2;
+ controls.maxDistance=10;
+ controls.enablePan=false;
+ const render=()=>renderer.render(scene,camera);
+ controls.addEventListener('change',render);
+ controls.update();
+ render();
+ button.disabled=false;
+ button.textContent='Close 3D preview';
+ delete button.dataset.model;
+ button.onclick=e=>{
+   e.stopPropagation();
+   canvas.remove();controls.dispose();geometry.dispose();material.dispose();renderer.dispose();
+   button.onclick=null;button.dataset.model=url;button.textContent='View in 3D';
+ };
+}

@@ -42,3 +42,21 @@ const published=(await call(api)).data.builds;
 assert.equal(published.length,1);
 assert.equal(published[0].id,a.id);
 assert.equal(published[0].price,undefined);
+import {matchParts,multipart} from '../worker/build-media.mjs';
+const matches=matchParts('2x BME280\nESP32\nFNK0104N\n1x esp32-s3-devkit\n0x FS90MG\nBME280 clone\nBME280+');
+assert.deepEqual(matches.map(x=>x.part?.slug||null),['bme280-sensor',null,'freenove-fnk0104n','esp32-s3-devkit',null,null,null]);
+assert.equal(matches[0].quantity,2);
+const upload=(name,bytes)=>{
+ const form=new FormData();
+ form.set('project',JSON.stringify(sample));
+ form.append('media',new Blob([bytes]),name);
+ return multipart({headers:new Headers({'content-length':String(bytes.length+512)}),formData:async()=>form});
+};
+for(const [ext,signature] of [['jpg',[255,216,255]],['png',[137,80,78,71,13,10,26,10]],['pdf',[37,80,68,70,45]],['mp4',[0,0,0,24,102,116,121,112]]]){
+ const result=await upload('fixture.'+ext,Uint8Array.from(signature));
+ assert.equal(result.uploads[0].ext,ext);
+}
+for(const name of ['test.png','invalid.stl','payload.html','image.svg','invalid.mp4','test.pdf']){
+ await assert.rejects(upload(name,'<script>bad</script>'));
+}
+await assert.rejects(upload('big.jpg',Buffer.alloc(4194305)));
