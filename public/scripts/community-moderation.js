@@ -7,7 +7,13 @@
   list.replaceChildren();
   const response=await fetch(api+"/pending",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   const payload=await response.json();if(!response.ok)throw new Error(payload.error||"Authorization failed");
-  const comments=payload.comments||[];state.textContent=comments.length+" pending contributions";
+  const comments=payload.comments||[];const review=await fetch(api+"/builds",{headers:{Authorization:"Bearer "+token}});
+  if(!review.ok)throw new Error("Could not load submitted builds");
+  for(const b of (await review.json()).builds){
+    comments.push({...b,build:true,authorKind:b.kind,project:"New build / "+b.title,
+      body:[b.summary,"Parts: "+b.parts,"Steps: "+b.steps,"Testing: "+b.testing,"Credit: "+b.credit].join("\n\n")});
+  }
+  state.textContent=comments.length+" pending contributions";
   if(!comments.length){const p=document.createElement("p");p.textContent="Queue is empty.";list.append(p);}
   for(const c of comments){
    const article=document.createElement("article");article.className="native-comment";
@@ -22,7 +28,7 @@
     button.addEventListener("click",async()=>{
      button.disabled=true;state.textContent="Saving decision…";
      try{
-      const res=await fetch(api+"/"+encodeURIComponent(c.id),{
+      const res=await fetch(api+(c.build?"/builds/":"/")+encodeURIComponent(c.id),{
        method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+token},
        body:JSON.stringify({action})});
       const data=await res.json();if(!res.ok)throw new Error(data.error||"Moderation failed");

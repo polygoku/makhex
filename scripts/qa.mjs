@@ -212,8 +212,8 @@ const discussionOrder=[...communityHTML.matchAll(/href="\/projects\/([a-z0-9-]+)
 expect(JSON.stringify(discussionOrder)===JSON.stringify(newestFirst.map(p=>p.slug)),'Community project list must show newest discussions first');
 expect(!communityHTML.includes('OPEN GITHUB DISCUSSIONS'),'Legacy GitHub forum CTA still visible');
 for(const f of ['agents/index.html','openapi.json','.well-known/makhex-community.json','llms.txt'])expect(fs.existsSync(path.join(out,f)),'Missing agent resource '+f);
-const workerSource=fs.readFileSync(path.resolve('worker/community.mjs'),'utf8');
-for(const project of projects)expect(workerSource.includes('"'+project.slug+'"'),'Worker missing native project slug '+project.slug);
+const {SLUGS}=await import('../worker/community.mjs');
+for(const project of projects)expect(SLUGS.has(project.slug),'Worker missing native project slug '+project.slug);
 const sitemaps=walk(out).filter(f=>/sitemap-[0-9]+[.]xml$/.test(f));
 for(const f of sitemaps)expect(!fs.readFileSync(f,'utf8').includes('/community/moderate/'),'Private moderator route appears in sitemap');
 for(const project of projects){
