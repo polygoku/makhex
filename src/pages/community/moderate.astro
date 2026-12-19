@@ -1,4 +1,5 @@
 ---
+import BuildAttachments from '../../components/BuildAttachments.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 ---
 <BaseLayout title="Community Moderation | MAKHEX" description="Authorized community moderator console." noindex={true}>
@@ -13,5 +14,6 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
   <p id="moderator-state" role="status" aria-live="polite">Credentials are kept in this tab's memory only.</p>
   <div id="moderator-pending"></div>
 </section>
+<BuildAttachments/>
 <script src="/scripts/community-moderation.js" defer is:inline></script>
 </BaseLayout>

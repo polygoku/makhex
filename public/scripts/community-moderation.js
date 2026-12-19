@@ -2,9 +2,9 @@
  const form=document.getElementById("moderator-login");if(!form)return;
  const input=document.getElementById("moderator-token"),state=document.getElementById("moderator-state"),
  list=document.getElementById("moderator-pending");
- let token="";const api="/api/v1/community/moderation";
+ let urls=[],token="";const api="/api/v1/community/moderation";
  async function queue(){
-  list.replaceChildren();
+  list.replaceChildren();urls.forEach(url=>URL.revokeObjectURL(url));urls=[];
   const response=await fetch(api+"/pending",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   const payload=await response.json();if(!response.ok)throw new Error(payload.error||"Authorization failed");
   const comments=payload.comments||[];const review=await fetch(api+"/builds",{headers:{Authorization:"Bearer "+token}});
@@ -37,7 +37,23 @@
     });
     buttons.append(button);
    }
-   header.append(author,role,project);article.append(header,body,buttons);list.append(article);
+   header.append(author,role,project);article.append(header,body,buttons);if(c.build){
+     window.buildBOM(article,c.bom);
+     (c.media||[]).forEach((ext,i)=>{
+       const review=document.createElement('button');
+       review.textContent='Review '+ext.toUpperCase();
+       review.onclick=async()=>{
+         try{
+           const res=await fetch(api+'/builds/'+c.id+'/media/'+i,{headers:{Authorization:'Bearer '+token}});
+           if(!res.ok)throw Error('Media unavailable. Retry shortly.');
+           const url=URL.createObjectURL(await res.blob());urls.push(url);
+           window.buildFiles(article,ext,url);review.remove();
+         }catch(e){state.textContent=e.message;}
+       };
+       article.append(review);
+     });
+   }
+   list.append(article);
   }
  }
  form.addEventListener("submit",async e=>{

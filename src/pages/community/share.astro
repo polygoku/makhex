@@ -1,4 +1,5 @@
 ---
+import BuildAttachments from '../../components/BuildAttachments.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 const fields = [
  ['title','Project name',5,100],['summary','What does it do and who is it for?',20,350],
@@ -14,7 +15,13 @@ const fields = [
 <form id="build-form">
 {fields.map(([key,label,min,max])=><label>{label} <small>({key}, {min}–{max} characters)</small>
 <textarea name={key} required minlength={min} maxlength={max} rows={key==='steps'?7:key==='title'?1:3}></textarea></label>)}
-<label><input type="checkbox" required/> I have permission to share this work and agree to the <a href="/community/">community rules</a>.</label>
+<p>List one part per line, up to 40. Try 2x BME280 or 1x esp32-s3-devkit.</p>
+<div id="suggestions" aria-live="polite"></div>
+<label>Photos, video, model and instructions (optional)
+<input style="display:block;max-width:100%" type="file" id="build-files" multiple accept=".png,.jpg,.jpeg,.mp4,.pdf,.stl"/></label>
+<p>Up to five files under 16 MiB combined. MP4 up to 15 MiB. JPEG, PNG, PDF and binary STL up to 4 MiB each. Remove location metadata before sharing.</p>
+<div id="file-preview"></div>
+<label><input type="checkbox"  required/> I have permission to share this work and agree to the <a href="/community/">community rules</a>.</label>
 <button type="submit">Submit for review</button>
 <p role="status" id="build-state"></p>
 </form>
@@ -29,5 +36,6 @@ textarea{display:block;width:100%;font:inherit;font-weight:400;margin-top:.4rem;
 button{background:#20221f;color:white;padding:.9rem 1.3rem;border-radius:2rem;cursor:pointer}
 a{text-decoration:underline}p{margin:1rem 0}
 </style>
+<BuildAttachments/>
 <script is:inline src="/scripts/builds.js"></script>
 </BaseLayout>

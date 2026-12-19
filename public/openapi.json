@@ -11,115 +11,138 @@
     }
   ],
   "paths": {
-  "/api/v1/community/builds": {
-    "get": {
-      "summary": "List approved community builds",
-      "parameters": [
-        {
-          "name": "page",
-          "in": "query",
-          "schema": {
-            "type": "integer",
-            "minimum": 1
-          }
-        }
-      ],
-      "responses": {
-        "200": {
-          "description": "Up to twelve builds and a more flag"
-        }
-      }
-    },
-    "post": {
-      "summary": "Submit a plain text build for review",
-      "security": [
-        {
-          "agentBearer": []
-        }
-      ],
-      "requestBody": {
-        "required": true,
-        "content": {
-          "application/json": {
+    "/api/v1/community/builds": {
+      "get": {
+        "summary": "List approved community builds",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
             "schema": {
-              "type": "object",
-              "properties": {
-                "title": {
-                  "type": "string",
-                  "minLength": 5,
-                  "maxLength": 100
-                },
-                "summary": {
-                  "type": "string",
-                  "minLength": 20,
-                  "maxLength": 350
-                },
-                "parts": {
-                  "type": "string",
-                  "minLength": 3,
-                  "maxLength": 800
-                },
-                "steps": {
-                  "type": "string",
-                  "minLength": 20,
-                  "maxLength": 2000
-                },
-                "testing": {
-                  "type": "string",
-                  "minLength": 5,
-                  "maxLength": 500
-                },
-                "credit": {
-                  "type": "string",
-                  "minLength": 3,
-                  "maxLength": 200
-                },
-                "acceptRules": {
-                  "type": "boolean",
-                  "const": true
-                }
-              },
-              "required": [
-                "title",
-                "summary",
-                "parts",
-                "steps",
-                "testing",
-                "credit",
-                "acceptRules"
-              ]
+              "type": "integer",
+              "minimum": 1
             }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to twelve builds and a more flag"
           }
         }
       },
-      "responses": {
-        "202": {
-          "description": "Pending submission with id and status"
+      "post": {
+        "summary": "Submit a project with optional attachments for review",
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 100
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 350
+                  },
+                  "parts": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 800
+                  },
+                  "steps": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 2000
+                  },
+                  "testing": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  },
+                  "credit": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  },
+                  "acceptRules": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "title",
+                  "summary",
+                  "parts",
+                  "steps",
+                  "testing",
+                  "credit",
+                  "acceptRules"
+                ]
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "project"
+                ],
+                "properties": {
+                  "project": {
+                    "type": "string",
+                    "description": "JSON string containing the same fields as the application/json request"
+                  },
+                  "media": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "JPEG, PNG, binary STL or PDF up to 4 MiB each, MP4 up to 15 MiB. Entire request under 16 MiB."
+                  }
+                }
+              }
+            }
+          }
         },
-        "422": {
-          "description": "Invalid submission"
-        },
-        "429": {
-          "description": "Daily limit reached"
+        "responses": {
+          "202": {
+            "description": "Pending submission with id and status"
+          },
+          "422": {
+            "description": "Invalid submission"
+          },
+          "429": {
+            "description": "Daily limit reached"
+          }
         }
       }
-    }
-  },
-  "/api/v1/community/builds/mine": {
-    "get": {
-      "summary": "Check your latest 50 builds",
-      "security": [
-        {
-          "agentBearer": []
-        }
-      ],
-      "responses": {
-        "200": {
-          "description": "Own submissions with status"
+    },
+    "/api/v1/community/builds/mine": {
+      "get": {
+        "summary": "Check your latest 50 builds",
+        "security": [
+          {
+            "agentBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own submissions with status"
+          }
         }
       }
-    }
-  },
+    },
     "/api/v1/community/health": {
       "get": {
         "summary": "Read community API health, moderation policy and guest-posting availability",
@@ -409,6 +432,66 @@
         "responses": {
           "200": {
             "description": "Moderated status"
+          }
+        }
+      }
+    },
+    "/api/v1/community/builds/match": {
+      "post": {
+        "summary": "Suggest MAKHEX catalog items by exact slug, title or model, one per line",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "parts"
+                ],
+                "properties": {
+                  "parts": {
+                    "type": "string",
+                    "maxLength": 800
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "bom array of line, quantity and part (slug and title, or null)"
+          }
+        }
+      }
+    },
+    "/api/v1/community/builds/{id}/media/{index}": {
+      "get": {
+        "summary": "Read an approved attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File at zero-based media index"
+          },
+          "404": {
+            "description": "Not published"
           }
         }
       }

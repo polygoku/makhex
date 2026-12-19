@@ -1,0 +1,18 @@
+<script>
+ import {showModel} from '../lib/build-model';
+ document.addEventListener('click',async e=>{
+   if(!(e.target instanceof HTMLButtonElement)||!e.target.dataset.model)return;
+   const button=e.target;
+   button.disabled=true;
+   try{await showModel(button,button.dataset.model!);}
+   catch{button.textContent='Preview unavailable. Download the STL instead.';}
+ });
+</script>
+<style is:global>
+.build-attachment{display:block;max-width:100%;max-height:26rem;margin:.9rem 0;overflow-wrap:anywhere}
+.build-attachment:is(img,video,canvas){background:#eeeae1;border-radius:12px;object-fit:contain}
+.build-attachment:is(a,button),.build-bom a{text-decoration:underline;cursor:pointer}
+.build-bom{padding:1rem;border-left:4px solid #ea6333;background:#f6f3ea;color:#222;overflow-wrap:anywhere}
+.build-bom li{margin:.5rem 0}
+</style>
+<script is:inline src="/scripts/build-attachments.js"></script>
